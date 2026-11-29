@@ -297,13 +297,48 @@ internal static class Liturgia
         };
     }
 
-    private static void AddField(FlowLayoutPanel bar, string caption, ComboBox field, int width)
+    private static Control AddField(FlowLayoutPanel bar, string caption, Control field, int width)
     {
-        int index = bar.Controls.Count;
-        bar.Controls.Add(new Label { Text = caption, AutoSize = true, TabIndex = index, Margin = new Padding(3, 7, 2, 3) });
+        var group = new FlowLayoutPanel {
+            AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false,
+            Margin = new Padding(0, 0, 12, 8), TabIndex = bar.Controls.Count, TabStop = false
+        };
+        group.Controls.Add(new Label {
+            Text = caption, AutoSize = true, TabIndex = 0, Margin = new Padding(0, 0, 0, 4)
+        });
         field.Width = width;
-        field.TabIndex = index + 1;
-        bar.Controls.Add(field);
+        field.Margin = Padding.Empty;
+        field.TabIndex = 1;
+        group.Controls.Add(field);
+        bar.Controls.Add(group);
+        return group;
+    }
+
+    private static void AddToolbarButtons(FlowLayoutPanel bar, params Button[] buttons)
+    {
+        foreach (Button button in buttons)
+        {
+            button.TabIndex = bar.Controls.Count;
+            button.Margin = new Padding(0, 22, 8, 8);
+            bar.Controls.Add(button);
+        }
+    }
+
+    private static TableLayoutPanel ReadingLayout(FlowLayoutPanel bar, Control result, Label status)
+    {
+        var layout = new TableLayoutPanel {
+            Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 3
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        result.TabIndex = 1;
+        status.Margin = new Padding(3, 8, 3, 0);
+        layout.Controls.Add(bar, 0, 0);
+        layout.Controls.Add(result, 0, 1);
+        layout.Controls.Add(status, 0, 2);
+        return layout;
     }
 
     private static void FocusReading(TextBox box)
@@ -653,24 +688,15 @@ internal static class Liturgia
             AutoSize = true, Margin = new Padding(3, 8, 3, 8)
         };
         private readonly TextBox result = ReadingBox("Wylosowany cytat");
-        private readonly Label categoryLabel;
+        private readonly Control categoryField;
 
         internal QuotePanel()
         {
             Dock = DockStyle.Fill;
-            var layout = new TableLayoutPanel {
-                Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 1, RowCount = 3
-            };
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             var bar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, TabIndex = 0 };
-            AddField(bar, "&Kategoria", category, 220);
-            categoryLabel = (Label)bar.Controls[0];
+            categoryField = AddField(bar, "&Kategoria", category, 220);
             AddField(bar, "&Akcja", actions, 135);
-            layout.Controls.Add(bar, 0, 0);
-            layout.Controls.Add(status, 0, 1);
-            layout.Controls.Add(result, 0, 2);
+            var layout = ReadingLayout(bar, result, status);
             Controls.Add(layout);
             category.Items.AddRange(QuoteCategories);
             category.SelectedIndex = 0;
@@ -681,7 +707,7 @@ internal static class Liturgia
         private void ShowCategories()
         {
             result.Clear();
-            categoryLabel.Visible = category.Visible = true;
+            categoryField.Visible = true;
             actions.Items.Clear();
             actions.Items.Add("Losuj cytat");
             actions.SelectedIndex = 0;
@@ -717,7 +743,7 @@ internal static class Liturgia
                 if (IsDisposed)
                     return;
                 result.Text = text;
-                categoryLabel.Visible = category.Visible = false;
+                categoryField.Visible = false;
                 actions.Items.Clear();
                 actions.Items.AddRange(new object[] { "Losuj ponownie", "Zapisz do TXT", "Powrót" });
                 actions.SelectedIndex = 0;
@@ -769,20 +795,10 @@ internal static class Liturgia
         internal SearchPanel()
         {
             Dock = DockStyle.Fill;
-            var layout = new TableLayoutPanel {
-                Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 1, RowCount = 3
-            };
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             var bar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, TabIndex = 0 };
-            bar.Controls.Add(new Label {
-                Text = "Słowa &kluczowe", AutoSize = true, TabIndex = 0, Margin = new Padding(3, 7, 2, 3)
-            });
-            bar.Controls.AddRange(new Control[] { query, search, previous, next, save });
-            layout.Controls.Add(bar, 0, 0);
-            layout.Controls.Add(status, 0, 1);
-            layout.Controls.Add(result, 0, 2);
+            AddField(bar, "Słowa &kluczowe", query, 218);
+            AddToolbarButtons(bar, search, previous, next, save);
+            var layout = ReadingLayout(bar, result, status);
             Controls.Add(layout);
 
             search.Click += delegate { LoadResults(query.Text.Trim(), null, 1); };
@@ -891,21 +907,12 @@ internal static class Liturgia
         internal BiblePanel()
         {
             Dock = DockStyle.Fill;
-            var layout = new TableLayoutPanel {
-                Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 1, RowCount = 3
-            };
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             var bar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, TabIndex = 0 };
             AddField(bar, "Co chcesz czytać", testament, 104);
             AddField(bar, "&Księga", bookList, 210);
             AddField(bar, "&Rozdział", chapterList, 65);
-            bar.Controls.Add(read);
-            bar.Controls.Add(save);
-            layout.Controls.Add(bar, 0, 0);
-            layout.Controls.Add(status, 0, 1);
-            layout.Controls.Add(result, 0, 2);
+            AddToolbarButtons(bar, read, save);
+            var layout = ReadingLayout(bar, result, status);
             Controls.Add(layout);
 
             testament.Items.AddRange(new object[] { "Cała Biblia", "Stary Testament", "Nowy Testament" });
@@ -1047,27 +1054,20 @@ internal static class Liturgia
         internal ReaderWindow()
         {
             Text = "Dostępna Biblia";
-            ClientSize = new Size(700, 530);
-            MinimumSize = new Size(520, 320);
+            ClientSize = new Size(740, 520);
+            MinimumSize = new Size(610, 385);
             StartPosition = FormStartPosition.CenterScreen;
-            Font = SystemFonts.MessageBoxFont;
+            Font = new Font("Segoe UI", 10);
+            BackColor = Color.White;
             AutoScaleMode = AutoScaleMode.Font;
 
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 1, RowCount = 3 };
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             var dateBar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, TabIndex = 0 };
             AddField(dateBar, "&Dzień", day, 60);
             AddField(dateBar, "&Miesiąc", month, 115);
             AddField(dateBar, "&Rok", year, 78);
             AddField(dateBar, "C&zęść liturgii", part, 118);
-            dateBar.Controls.Add(read);
-            dateBar.Controls.Add(save);
-            layout.Controls.Add(dateBar, 0, 0);
-            status.Margin = new Padding(3, 8, 3, 8);
-            layout.Controls.Add(status, 0, 1);
-            layout.Controls.Add(result, 0, 2);
+            AddToolbarButtons(dateBar, read, save);
+            var layout = ReadingLayout(dateBar, result, status);
             var tabs = new TabControl { Dock = DockStyle.Fill, AccessibleName = "Liturgia i Biblia" };
             var liturgyTab = new TabPage("Liturgia dnia");
             var bibleTab = new TabPage("Czytaj Biblię");
