@@ -5,10 +5,16 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Speech.Synthesis;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -379,6 +385,1170 @@ internal static class Liturgia
         MessageBox.Show(owner, message, "Dostępna Biblia", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
+    private enum SpeechPlaybackState { Idle, Preparing, Playing, Paused }
+
+    private sealed class SpeechSettingsFile
+    {
+        public string Engine { get; set; }
+        public string SystemVoice { get; set; }
+        public string CoreVoiceId { get; set; }
+        public string CoreVoiceName { get; set; }
+        public int Sapi4VoiceIndex { get; set; }
+        public string Sapi4VoiceName { get; set; }
+        public int RatePercent { get; set; }
+        public bool ReadVerseNumbers { get; set; }
+        public string ProtectedApiKey { get; set; }
+        public string ElevenVoiceId { get; set; }
+        public string ElevenVoiceName { get; set; }
+
+        public SpeechSettingsFile()
+        {
+            Engine = "core";
+            RatePercent = 100;
+            ReadVerseNumbers = true;
+        }
+    }
+
+    private sealed class SpeechSettings
+    {
+        private static readonly byte[] ApiKeyEntropy = Encoding.UTF8.GetBytes(
+            "Dostępna Biblia - klucz API ElevenLabs");
+        private readonly string path = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Dostępna Biblia", "speech-settings.json");
+        private SpeechSettingsFile data;
+
+        internal SpeechSettings()
+        {
+            data = Load();
+            data.RatePercent = Math.Max(50, Math.Min(200, data.RatePercent));
+            if (data.Engine == "windows")
+                data.Engine = "sapi5";
+            if (data.Engine != "core" && data.Engine != "sapi4" &&
+                data.Engine != "sapi5" && data.Engine != "elevenlabs")
+                data.Engine = "core";
+        }
+
+        internal string Engine
+        {
+            get { return data.Engine; }
+            set
+            {
+                if (value != "core" && value != "sapi4" && value != "sapi5" && value != "elevenlabs")
+                    throw new ArgumentException("Nieznany silnik mowy.");
+                data.Engine = value;
+                Save();
+            }
+        }
+
+        internal string SystemVoice
+        {
+            get { return data.SystemVoice; }
+            set { data.SystemVoice = value; Save(); }
+        }
+
+        internal string CoreVoiceId { get { return data.CoreVoiceId; } }
+        internal string CoreVoiceName { get { return data.CoreVoiceName; } }
+        internal int Sapi4VoiceIndex { get { return data.Sapi4VoiceIndex; } }
+        internal string Sapi4VoiceName { get { return data.Sapi4VoiceName; } }
+
+        internal void SetCoreVoice(SpeechVoice voice)
+        {
+            data.CoreVoiceId = voice == null ? null : voice.Id;
+            data.CoreVoiceName = voice == null ? null : voice.Name;
+            Save();
+        }
+
+        internal void SetSapi4Voice(SpeechVoice voice)
+        {
+            data.Sapi4VoiceIndex = voice == null ? 0 : voice.Index;
+            data.Sapi4VoiceName = voice == null ? null : voice.Name;
+            Save();
+        }
+
+        internal int RatePercent
+        {
+            get { return data.RatePercent; }
+            set { data.RatePercent = Math.Max(50, Math.Min(200, value)); Save(); }
+        }
+
+        internal bool ReadVerseNumbers
+        {
+            get { return data.ReadVerseNumbers; }
+            set { data.ReadVerseNumbers = value; Save(); }
+        }
+
+        internal string ElevenVoiceId { get { return data.ElevenVoiceId; } }
+        internal string ElevenVoiceName { get { return data.ElevenVoiceName; } }
+
+        internal string GetApiKey()
+        {
+            if (string.IsNullOrWhiteSpace(data.ProtectedApiKey))
+                return null;
+            try
+            {
+                byte[] encrypted = Convert.FromBase64String(data.ProtectedApiKey);
+                byte[] plain = ProtectedData.Unprotect(
+                    encrypted, ApiKeyEntropy, DataProtectionScope.CurrentUser);
+                string value = Encoding.UTF8.GetString(plain).Trim();
+                return value.Length == 0 ? null : value;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        internal void SetApiKey(string apiKey)
+        {
+            byte[] encrypted = ProtectedData.Protect(
+                Encoding.UTF8.GetBytes(apiKey.Trim()), ApiKeyEntropy,
+                DataProtectionScope.CurrentUser);
+            data.ProtectedApiKey = Convert.ToBase64String(encrypted);
+            Save();
+        }
+
+        internal void ClearApiKey()
+        {
+            data.ProtectedApiKey = null;
+            data.ElevenVoiceId = null;
+            data.ElevenVoiceName = null;
+            Save();
+        }
+
+        internal void SetElevenVoice(ElevenLabsVoice voice)
+        {
+            data.ElevenVoiceId = voice == null ? null : voice.Id;
+            data.ElevenVoiceName = voice == null ? null : voice.Name;
+            Save();
+        }
+
+        private SpeechSettingsFile Load()
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    string json = File.ReadAllText(path, Encoding.UTF8);
+                    var loaded = new JavaScriptSerializer().Deserialize<SpeechSettingsFile>(json);
+                    if (loaded != null)
+                        return loaded;
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return new SpeechSettingsFile();
+        }
+
+        private void Save()
+        {
+            string folder = Path.GetDirectoryName(path);
+            Directory.CreateDirectory(folder);
+            string json = new JavaScriptSerializer().Serialize(data);
+            string temporary = path + ".tmp";
+            File.WriteAllText(temporary, json, new UTF8Encoding(false));
+            File.Copy(temporary, path, true);
+            File.Delete(temporary);
+        }
+    }
+
+    private sealed class SpeechEngine
+    {
+        internal readonly string Id;
+        internal readonly string Name;
+
+        internal SpeechEngine(string id, string name)
+        {
+            Id = id;
+            Name = name;
+        }
+
+        public override string ToString()
+        {
+            return Name;
+        }
+    }
+
+    private sealed class SpeechVoice
+    {
+        internal readonly string Id;
+        internal readonly string Name;
+        internal readonly int Index;
+
+        internal SpeechVoice(string id, string name, int index = 0)
+        {
+            Id = id;
+            Name = name;
+            Index = index;
+        }
+
+        public override string ToString()
+        {
+            return Name;
+        }
+    }
+
+    private static class Sapi4
+    {
+        private const string ProgId = "ActiveVoice.ActiveVoice";
+
+        internal static List<SpeechVoice> GetVoices()
+        {
+            var voices = new List<SpeechVoice>();
+            object voice = null;
+            try
+            {
+                voice = Create();
+                int count = Convert.ToInt32(Get(voice, "CountEngines"), CultureInfo.InvariantCulture);
+                for (int index = 1; index <= count; index++)
+                {
+                    string name = Convert.ToString(Call(voice, "ModeName", index), CultureInfo.CurrentCulture);
+                    if (!string.IsNullOrWhiteSpace(name))
+                        voices.Add(new SpeechVoice(index.ToString(CultureInfo.InvariantCulture), name.Trim(), index));
+                }
+            }
+            catch (Exception)
+            {
+                voices.Clear();
+            }
+            finally
+            {
+                Release(voice);
+            }
+            return voices;
+        }
+
+        internal static object Create()
+        {
+            Type type = Type.GetTypeFromProgID(ProgId, false);
+            if (type == null)
+                throw new InvalidOperationException("SAPI 4 nie jest zainstalowane.");
+            return Activator.CreateInstance(type);
+        }
+
+        internal static void Select(object voice, int index)
+        {
+            Call(voice, "Select", index);
+        }
+
+        internal static void SetRate(object voice, int percent)
+        {
+            try
+            {
+                int minimum = Convert.ToInt32(Get(voice, "MinSpeed"), CultureInfo.InvariantCulture);
+                int maximum = Convert.ToInt32(Get(voice, "MaxSpeed"), CultureInfo.InvariantCulture);
+                int value = minimum + (int)Math.Round((maximum - minimum) *
+                    ((Math.Max(50, Math.Min(200, percent)) - 50) / 150.0));
+                Set(voice, "Speed", value);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        internal static void Speak(object voice, string text) { Call(voice, "Speak", text); }
+        internal static void Stop(object voice) { Call(voice, "AudioReset"); }
+        internal static void Pause(object voice) { Call(voice, "AudioPause"); }
+        internal static void Resume(object voice) { Call(voice, "AudioResume"); }
+
+        internal static bool? IsSpeaking(object voice)
+        {
+            foreach (string property in new[] { "Speaking", "IsSpeaking" })
+            {
+                try { return Convert.ToBoolean(Get(voice, property), CultureInfo.InvariantCulture); }
+                catch (Exception) { }
+            }
+            return null;
+        }
+
+        internal static void Release(object voice)
+        {
+            if (voice != null && Marshal.IsComObject(voice))
+            {
+                try { Marshal.FinalReleaseComObject(voice); }
+                catch (Exception) { }
+            }
+        }
+
+        private static object Get(object target, string name)
+        {
+            return target.GetType().InvokeMember(name, BindingFlags.GetProperty, null, target, null,
+                CultureInfo.InvariantCulture);
+        }
+
+        private static void Set(object target, string name, object value)
+        {
+            target.GetType().InvokeMember(name, BindingFlags.SetProperty, null, target,
+                new[] { value }, CultureInfo.InvariantCulture);
+        }
+
+        private static object Call(object target, string name, params object[] arguments)
+        {
+            return target.GetType().InvokeMember(name, BindingFlags.InvokeMethod, null, target,
+                arguments, CultureInfo.InvariantCulture);
+        }
+    }
+
+    private sealed class ElevenLabsVoice
+    {
+        internal readonly string Id;
+        internal readonly string Name;
+
+        internal ElevenLabsVoice(string id, string name)
+        {
+            Id = id;
+            Name = name;
+        }
+
+        public override string ToString() { return Name; }
+    }
+
+    private sealed class ElevenLabsVoiceData
+    {
+        public string voice_id { get; set; }
+        public string name { get; set; }
+    }
+
+    private sealed class ElevenLabsVoicePage
+    {
+        public ElevenLabsVoiceData[] voices { get; set; }
+        public bool has_more { get; set; }
+        public string next_page_token { get; set; }
+    }
+
+    private sealed class ElevenLabsException : Exception
+    {
+        internal ElevenLabsException(string message) : base(message) { }
+    }
+
+    private sealed class ElevenLabsClient
+    {
+        internal const string Model = "eleven_v4";
+        private const string Api = "https://api.elevenlabs.io";
+        private readonly HttpClient http = new HttpClient {
+            Timeout = TimeSpan.FromMinutes(4)
+        };
+
+        internal async Task<List<ElevenLabsVoice>> GetVoices(string apiKey, CancellationToken token)
+        {
+            var result = new List<ElevenLabsVoice>();
+            string next = null;
+            do
+            {
+                string address = Api + "/v2/voices?page_size=100&include_total_count=false";
+                if (!string.IsNullOrWhiteSpace(next))
+                    address += "&next_page_token=" + Uri.EscapeDataString(next);
+                using (var request = CreateRequest(HttpMethod.Get, address, apiKey))
+                using (HttpResponseMessage response = await http.SendAsync(request, token).ConfigureAwait(false))
+                {
+                    await EnsureSuccess(response).ConfigureAwait(false);
+                    string json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    var page = new JavaScriptSerializer().Deserialize<ElevenLabsVoicePage>(json);
+                    if (page == null || page.voices == null)
+                        throw new ElevenLabsException("ElevenLabs nie zwrócił listy głosów.");
+                    foreach (ElevenLabsVoiceData voice in page.voices)
+                    {
+                        string id = voice == null ? null : (voice.voice_id ?? "").Trim();
+                        string name = voice == null ? null : (voice.name ?? "").Trim();
+                        if (!string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(name) &&
+                            result.Find(item => item.Id == id) == null)
+                            result.Add(new ElevenLabsVoice(id, name));
+                    }
+                    next = page.has_more ? (page.next_page_token ?? "").Trim() : null;
+                }
+            } while (!string.IsNullOrWhiteSpace(next));
+            result.Sort(delegate(ElevenLabsVoice left, ElevenLabsVoice right) {
+                return Polish.CompareInfo.Compare(left.Name, right.Name, CompareOptions.IgnoreCase);
+            });
+            return result;
+        }
+
+        internal async Task DownloadSpeech(
+            string apiKey, string voiceId, string text, string output, CancellationToken token)
+        {
+            using (HttpResponseMessage response = await OpenSpeech(
+                apiKey, voiceId, text, token).ConfigureAwait(false))
+            using (Stream input = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
+            using (var file = new FileStream(output, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                var buffer = new byte[81920];
+                int count;
+                while ((count = await input.ReadAsync(buffer, 0, buffer.Length, token).ConfigureAwait(false)) > 0)
+                    await file.WriteAsync(buffer, 0, count, token).ConfigureAwait(false);
+            }
+        }
+
+        internal async Task<HttpResponseMessage> OpenSpeech(
+            string apiKey, string voiceId, string text, CancellationToken token)
+        {
+            var body = new Dictionary<string, object> {
+                { "text", text }, { "model_id", Model }, { "language_code", "pl" }
+            };
+            string json = new JavaScriptSerializer().Serialize(body);
+            string address = Api + "/v1/text-to-speech/" + Uri.EscapeDataString(voiceId) +
+                "/stream?output_format=mp3_44100_128";
+            using (var request = CreateRequest(HttpMethod.Post, address, apiKey))
+            {
+                request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+                request.Headers.TryAddWithoutValidation("Accept", "audio/mpeg");
+                HttpResponseMessage response = await http.SendAsync(
+                    request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+                try
+                {
+                    await EnsureSuccess(response).ConfigureAwait(false);
+                    return response;
+                }
+                catch
+                {
+                    response.Dispose();
+                    throw;
+                }
+            }
+        }
+
+        private static HttpRequestMessage CreateRequest(HttpMethod method, string address, string apiKey)
+        {
+            var request = new HttpRequestMessage(method, address);
+            request.Headers.TryAddWithoutValidation("xi-api-key", apiKey);
+            request.Headers.TryAddWithoutValidation("User-Agent", "Dostepna Biblia Windows/1.1.4");
+            return request;
+        }
+
+        private static async Task EnsureSuccess(HttpResponseMessage response)
+        {
+            if (response.IsSuccessStatusCode)
+                return;
+            int status = (int)response.StatusCode;
+            string message = status == 401 ? "Klucz API ElevenLabs jest nieprawidłowy albo wygasł." :
+                status == 403 ? "Klucz API ElevenLabs nie ma dostępu do głosów lub syntezy mowy." :
+                status == 402 ? "Na koncie ElevenLabs zabrakło dostępnych środków lub kredytów." :
+                status == 429 ? "ElevenLabs chwilowo ograniczył liczbę żądań. Spróbuj ponownie za chwilę." :
+                "ElevenLabs nie przygotował nagrania.";
+            await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            throw new ElevenLabsException(message);
+        }
+    }
+
+    private static string SanitizeSpeechText(string text)
+    {
+        string sanitized = Regex.Replace(text, @"(?i)\b(?:https?://|www\.)\S+", " ");
+        foreach (char ignored in new[] { '*', '_', '`', '#', '†', '‡', '•', '▪', '■', '●' })
+            sanitized = sanitized.Replace(ignored, ' ');
+        sanitized = Regex.Replace(sanitized, @"[ \t]+", " ");
+        sanitized = Regex.Replace(sanitized, @"[ \t]*\r?\n[ \t]*", "\n");
+        return Regex.Replace(sanitized, @"\n{3,}", "\n\n").Trim();
+    }
+
+    private static List<string> SplitSpeechText(string text)
+    {
+        const int maximum = 10000;
+        var chunks = new List<string>();
+        char[] breaks = { '\n', '.', '!', '?', ';', ':', ' ' };
+        int position = 0;
+        while (position < text.Length)
+        {
+            while (position < text.Length && char.IsWhiteSpace(text[position]))
+                position++;
+            if (position >= text.Length)
+                break;
+            int end = Math.Min(position + maximum, text.Length);
+            if (end < text.Length)
+            {
+                int found = text.LastIndexOfAny(breaks, end - 1, end - position);
+                if (found >= position + maximum / 2)
+                    end = found + 1;
+            }
+            string chunk = text.Substring(position, end - position).Trim();
+            if (chunk.Length != 0)
+                chunks.Add(chunk);
+            position = end;
+        }
+        return chunks;
+    }
+
+    private static string WithoutVerseNumbers(string text)
+    {
+        string[] lines = text.Replace("\r\n", "\n").Split('\n');
+        for (int index = 1; index < lines.Length; index++)
+            lines[index] = Regex.Replace(lines[index], @"^(?:\d{1,3}[ \t]+)+(?=\S)", "");
+        return string.Join("\r\n", lines);
+    }
+
+    private sealed class SpeechController : IDisposable
+    {
+        private readonly Control ui;
+        private readonly SpeechSettings settings;
+        private readonly ElevenLabsClient elevenLabs = new ElevenLabsClient();
+        private SpeechSynthesizer synthesizer;
+        private object sapi4;
+        private System.Windows.Forms.Timer sapi4Timer;
+        private System.Windows.Media.MediaPlayer media;
+        private CancellationTokenSource cancellation;
+        private List<string> chunks;
+        private string sessionFolder;
+        private Task<string> prefetchedChunk;
+        private int prefetchedIndex = -1;
+        private TcpListener elevenStreamListener;
+        private Task elevenStreamTask;
+        private int currentChunk;
+        private int generation;
+        private bool mediaReady;
+        private bool pauseWhenReady;
+        private string currentText;
+
+        internal object ActiveOwner { get; private set; }
+        internal SpeechPlaybackState State { get; private set; }
+        internal event EventHandler StateChanged;
+
+        internal SpeechController(Control ui, SpeechSettings settings)
+        {
+            this.ui = ui;
+            this.settings = settings;
+        }
+
+        internal void Toggle(object owner, string text)
+        {
+            string cleaned = SanitizeSpeechText(text);
+            if (cleaned.Length == 0)
+                return;
+            if (ActiveOwner == owner && currentText == cleaned)
+            {
+                if (State == SpeechPlaybackState.Playing || State == SpeechPlaybackState.Preparing)
+                {
+                    Pause();
+                    return;
+                }
+                if (State == SpeechPlaybackState.Paused)
+                {
+                    Resume();
+                    return;
+                }
+            }
+            StopInternal();
+            ActiveOwner = owner;
+            currentText = cleaned;
+            if (settings.Engine == "elevenlabs")
+                StartElevenLabs(cleaned);
+            else if (settings.Engine == "core")
+                StartCore(cleaned);
+            else if (settings.Engine == "sapi4")
+                StartSapi4(cleaned);
+            else
+                StartSapi5(cleaned);
+        }
+
+        internal void Stop()
+        {
+            StopInternal();
+        }
+
+        internal void StopIfOwner(object owner)
+        {
+            if (ActiveOwner == owner)
+                StopInternal();
+        }
+
+        private void StartSapi5(string text)
+        {
+            try
+            {
+                var speech = new SpeechSynthesizer();
+                if (!string.IsNullOrWhiteSpace(settings.SystemVoice))
+                {
+                    try { speech.SelectVoice(settings.SystemVoice); }
+                    catch (ArgumentException) { }
+                }
+                speech.Rate = Math.Max(-10, Math.Min(10,
+                    (int)Math.Round((settings.RatePercent - 100) / 10.0)));
+                speech.SetOutputToDefaultAudioDevice();
+                int currentGeneration = generation;
+                speech.SpeakCompleted += delegate(object sender, SpeakCompletedEventArgs args) {
+                    OnUi(delegate {
+                        if (currentGeneration != generation || synthesizer != speech)
+                            return;
+                        if (args.Error != null)
+                            Fail("Nie udało się uruchomić systemowej syntezy mowy.");
+                        else if (!args.Cancelled)
+                            StopInternal();
+                    });
+                };
+                synthesizer = speech;
+                SetState(SpeechPlaybackState.Playing);
+                speech.SpeakAsync(text);
+            }
+            catch (Exception)
+            {
+                Fail("Nie udało się uruchomić systemowej syntezy mowy.");
+            }
+        }
+
+        private async void StartCore(string text)
+        {
+            cancellation = new CancellationTokenSource();
+            CancellationToken token = cancellation.Token;
+            int currentGeneration = generation;
+            SetState(SpeechPlaybackState.Preparing);
+            try
+            {
+                string file = CoreFile(text, settings.CoreVoiceId);
+                if (!File.Exists(file) || new FileInfo(file).Length == 0)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(file));
+                    string temporary = file + ".tmp";
+                    if (File.Exists(temporary))
+                        File.Delete(temporary);
+                    using (var speech = new Windows.Media.SpeechSynthesis.SpeechSynthesizer())
+                    {
+                        Windows.Media.SpeechSynthesis.VoiceInformation selected = null;
+                        foreach (Windows.Media.SpeechSynthesis.VoiceInformation voice in
+                            Windows.Media.SpeechSynthesis.SpeechSynthesizer.AllVoices)
+                        {
+                            if (voice.Id == settings.CoreVoiceId)
+                            {
+                                selected = voice;
+                                break;
+                            }
+                        }
+                        if (selected != null)
+                            speech.Voice = selected;
+                        using (Windows.Media.SpeechSynthesis.SpeechSynthesisStream audio =
+                            await speech.SynthesizeTextToStreamAsync(text).AsTask(token))
+                        using (Stream input = audio.AsStreamForRead())
+                        using (var output = new FileStream(temporary, FileMode.Create, FileAccess.Write,
+                            FileShare.None, 81920, true))
+                            await input.CopyToAsync(output, 81920, token);
+                    }
+                    token.ThrowIfCancellationRequested();
+                    if (File.Exists(file))
+                        File.Delete(temporary);
+                    else
+                        File.Move(temporary, file);
+                }
+                if (currentGeneration != generation || token.IsCancellationRequested)
+                    return;
+                OpenCoreMedia(file, currentGeneration);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception)
+            {
+                if (currentGeneration == generation)
+                    Fail("Nie udało się uruchomić syntezy Core Voice.");
+            }
+        }
+
+        private string CoreFile(string text, string voiceId)
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes((voiceId ?? "") + "\0" + text);
+            byte[] hash;
+            using (SHA256 sha = SHA256.Create())
+                hash = sha.ComputeHash(bytes);
+            var name = new StringBuilder(hash.Length * 2);
+            foreach (byte value in hash)
+                name.Append(value.ToString("x2", CultureInfo.InvariantCulture));
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Dostępna Biblia", "CoreVoice", name + ".wav");
+        }
+
+        private void OpenCoreMedia(string file, int currentGeneration)
+        {
+            CloseMedia();
+            var player = new System.Windows.Media.MediaPlayer();
+            media = player;
+            mediaReady = false;
+            player.MediaOpened += delegate {
+                OnUi(delegate {
+                    if (currentGeneration != generation || media != player)
+                        return;
+                    mediaReady = true;
+                    player.SpeedRatio = settings.RatePercent / 100.0;
+                    if (pauseWhenReady)
+                        SetState(SpeechPlaybackState.Paused);
+                    else
+                    {
+                        player.Play();
+                        SetState(SpeechPlaybackState.Playing);
+                    }
+                });
+            };
+            player.MediaEnded += delegate {
+                OnUi(delegate {
+                    if (currentGeneration == generation && media == player)
+                        StopInternal();
+                });
+            };
+            player.MediaFailed += delegate {
+                OnUi(delegate {
+                    if (currentGeneration == generation && media == player)
+                        Fail("Nie udało się odtworzyć syntezy Core Voice.");
+                });
+            };
+            player.Open(new Uri(file, UriKind.Absolute));
+        }
+
+        private void StartSapi4(string text)
+        {
+            try
+            {
+                sapi4 = Sapi4.Create();
+                Sapi4.Select(sapi4, settings.Sapi4VoiceIndex);
+                Sapi4.SetRate(sapi4, settings.RatePercent);
+                Sapi4.Speak(sapi4, text);
+                SetState(SpeechPlaybackState.Playing);
+                sapi4Timer = new System.Windows.Forms.Timer { Interval = 300 };
+                sapi4Timer.Tick += delegate {
+                    bool? speaking = Sapi4.IsSpeaking(sapi4);
+                    if (speaking == false)
+                        StopInternal();
+                };
+                sapi4Timer.Start();
+            }
+            catch (Exception)
+            {
+                Fail("Nie udało się uruchomić syntezy SAPI 4.");
+            }
+        }
+
+        private void StartElevenLabs(string text)
+        {
+            string apiKey = settings.GetApiKey();
+            if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(settings.ElevenVoiceId))
+            {
+                Fail("Ustaw klucz API i głos ElevenLabs w Ustawieniach.");
+                return;
+            }
+            chunks = SplitSpeechText(text);
+            if (chunks.Count == 0)
+            {
+                StopInternal();
+                return;
+            }
+            sessionFolder = SessionFolder(text, settings.ElevenVoiceId);
+            Directory.CreateDirectory(sessionFolder);
+            cancellation = new CancellationTokenSource();
+            currentChunk = 0;
+            pauseWhenReady = false;
+            SetState(SpeechPlaybackState.Preparing);
+            PlayChunk(0, generation, apiKey);
+        }
+
+        private async void PlayChunk(int index, int currentGeneration, string apiKey)
+        {
+            try
+            {
+                Task<string> task;
+                if (prefetchedIndex == index && prefetchedChunk != null)
+                {
+                    task = prefetchedChunk;
+                    prefetchedChunk = null;
+                    prefetchedIndex = -1;
+                }
+                else
+                {
+                    string cached = ChunkFile(index);
+                    if (!File.Exists(cached) || new FileInfo(cached).Length == 0)
+                    {
+                        currentChunk = index;
+                        StartStreamingChunk(index, currentGeneration, apiKey);
+                        return;
+                    }
+                    task = Task.FromResult(cached);
+                }
+                string file = await task;
+                if (currentGeneration != generation || cancellation == null || cancellation.IsCancellationRequested)
+                    return;
+                currentChunk = index;
+                OpenMedia(file, currentGeneration, apiKey);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (ElevenLabsException error)
+            {
+                if (currentGeneration == generation)
+                    Fail(error.Message);
+            }
+            catch (Exception)
+            {
+                if (currentGeneration == generation)
+                    Fail("Nie udało się połączyć z ElevenLabs lub przygotować nagrania.");
+            }
+        }
+
+        private void StartStreamingChunk(int index, int currentGeneration, string apiKey)
+        {
+            StopElevenStreamServer();
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start(1);
+            elevenStreamListener = listener;
+            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            CancellationToken token = cancellation.Token;
+            elevenStreamTask = ServeStreamingChunk(
+                listener, index, currentGeneration, apiKey, token);
+            elevenStreamTask.ContinueWith(delegate(Task task) {
+                var ignored = task.Exception;
+            }, TaskContinuationOptions.OnlyOnFaulted);
+            OpenMedia(new Uri("http://127.0.0.1:" +
+                port.ToString(CultureInfo.InvariantCulture) + "/audio.mp3"), currentGeneration, apiKey);
+        }
+
+        private async Task ServeStreamingChunk(TcpListener listener, int index,
+            int currentGeneration, string apiKey, CancellationToken token)
+        {
+            string target = ChunkFile(index);
+            string temporary = target + ".tmp";
+            try
+            {
+                using (TcpClient client = await listener.AcceptTcpClientAsync().ConfigureAwait(false))
+                using (NetworkStream network = client.GetStream())
+                {
+                    await ReadLocalRequest(network, token).ConfigureAwait(false);
+                    using (HttpResponseMessage response = await elevenLabs.OpenSpeech(
+                        apiKey, settings.ElevenVoiceId, chunks[index], token).ConfigureAwait(false))
+                    using (Stream input = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                    {
+                        byte[] header = Encoding.ASCII.GetBytes(
+                            "HTTP/1.0 200 OK\r\nContent-Type: audio/mpeg\r\n" +
+                            "Cache-Control: no-store\r\nConnection: close\r\n\r\n");
+                        await network.WriteAsync(header, 0, header.Length, token).ConfigureAwait(false);
+                        await network.FlushAsync(token).ConfigureAwait(false);
+                        if (File.Exists(temporary))
+                            File.Delete(temporary);
+                        using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write,
+                            FileShare.Read, 81920, true))
+                        {
+                            var buffer = new byte[16384];
+                            int count;
+                            while ((count = await input.ReadAsync(
+                                buffer, 0, buffer.Length, token).ConfigureAwait(false)) > 0)
+                            {
+                                await network.WriteAsync(buffer, 0, count, token).ConfigureAwait(false);
+                                await network.FlushAsync(token).ConfigureAwait(false);
+                                await file.WriteAsync(buffer, 0, count, token).ConfigureAwait(false);
+                            }
+                        }
+                    }
+                }
+                token.ThrowIfCancellationRequested();
+                if (File.Exists(target))
+                    File.Delete(temporary);
+                else
+                    File.Move(temporary, target);
+            }
+            catch (OperationCanceledException)
+            {
+                if (File.Exists(temporary))
+                    File.Delete(temporary);
+            }
+            catch (ElevenLabsException error)
+            {
+                if (File.Exists(temporary))
+                    File.Delete(temporary);
+                if (currentGeneration == generation)
+                    OnUi(delegate { Fail(error.Message); });
+            }
+            catch (Exception)
+            {
+                if (File.Exists(temporary))
+                    File.Delete(temporary);
+                if (currentGeneration == generation && !token.IsCancellationRequested)
+                    OnUi(delegate { Fail("Nie udało się połączyć z ElevenLabs lub odtworzyć nagrania."); });
+            }
+            finally
+            {
+                try { listener.Stop(); }
+                catch (Exception) { }
+                if (elevenStreamListener == listener)
+                    elevenStreamListener = null;
+            }
+        }
+
+        private static async Task ReadLocalRequest(NetworkStream network, CancellationToken token)
+        {
+            var last = new byte[4];
+            int matched = 0;
+            var one = new byte[1];
+            while (matched < 4)
+            {
+                int count = await network.ReadAsync(one, 0, 1, token).ConfigureAwait(false);
+                if (count == 0)
+                    throw new IOException("Odtwarzacz przerwał połączenie.");
+                last[matched] = one[0];
+                matched = matched == 0 && one[0] != '\r' ? 0 : matched + 1;
+                if (matched == 2 && one[0] != '\n')
+                    matched = one[0] == '\r' ? 1 : 0;
+                else if (matched == 3 && one[0] != '\r')
+                    matched = 0;
+                else if (matched == 4 && one[0] != '\n')
+                    matched = 0;
+            }
+        }
+
+        private void OpenMedia(string file, int currentGeneration, string apiKey)
+        {
+            OpenMedia(new Uri(file, UriKind.Absolute), currentGeneration, apiKey);
+        }
+
+        private void OpenMedia(Uri source, int currentGeneration, string apiKey)
+        {
+            CloseMedia();
+            var player = new System.Windows.Media.MediaPlayer();
+            media = player;
+            mediaReady = false;
+            player.MediaOpened += delegate {
+                OnUi(delegate {
+                    if (currentGeneration != generation || media != player)
+                        return;
+                    mediaReady = true;
+                    player.SpeedRatio = 1.0;
+                    if (pauseWhenReady)
+                        SetState(SpeechPlaybackState.Paused);
+                    else
+                    {
+                        player.Play();
+                        SetState(SpeechPlaybackState.Playing);
+                    }
+                    Prefetch(currentChunk + 1, currentGeneration, apiKey);
+                });
+            };
+            player.MediaEnded += delegate {
+                OnUi(delegate {
+                    if (currentGeneration != generation || media != player)
+                        return;
+                    CloseMedia();
+                    int next = currentChunk + 1;
+                    if (chunks == null || next >= chunks.Count)
+                        StopInternal();
+                    else
+                    {
+                        SetState(pauseWhenReady ? SpeechPlaybackState.Paused : SpeechPlaybackState.Preparing);
+                        PlayChunk(next, currentGeneration, apiKey);
+                    }
+                });
+            };
+            player.MediaFailed += delegate {
+                OnUi(delegate {
+                    if (currentGeneration == generation && media == player)
+                        Fail("Nie udało się odtworzyć nagrania ElevenLabs.");
+                });
+            };
+            player.Open(source);
+        }
+
+        private void Prefetch(int index, int currentGeneration, string apiKey)
+        {
+            if (chunks == null || index >= chunks.Count || cancellation == null ||
+                cancellation.IsCancellationRequested || currentGeneration != generation)
+                return;
+            prefetchedIndex = index;
+            prefetchedChunk = EnsureChunk(index, apiKey, cancellation.Token);
+            prefetchedChunk.ContinueWith(delegate(Task<string> task) {
+                var ignored = task.Exception;
+            }, TaskContinuationOptions.OnlyOnFaulted);
+        }
+
+        private async Task<string> EnsureChunk(int index, string apiKey, CancellationToken token)
+        {
+            string target = ChunkFile(index);
+            if (File.Exists(target) && new FileInfo(target).Length > 0)
+                return target;
+            string temporary = target + ".tmp";
+            try
+            {
+                if (File.Exists(temporary))
+                    File.Delete(temporary);
+                await elevenLabs.DownloadSpeech(
+                    apiKey, settings.ElevenVoiceId, chunks[index], temporary, token).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                if (File.Exists(target))
+                    File.Delete(temporary);
+                else
+                    File.Move(temporary, target);
+                return target;
+            }
+            catch
+            {
+                if (File.Exists(temporary))
+                    File.Delete(temporary);
+                throw;
+            }
+        }
+
+        private string ChunkFile(int index)
+        {
+            return Path.Combine(sessionFolder,
+                "chunk-" + index.ToString("D4", CultureInfo.InvariantCulture) + ".mp3");
+        }
+
+        private string SessionFolder(string text, string voiceId)
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(ElevenLabsClient.Model + "\0" + voiceId + "\0" + text);
+            byte[] hash;
+            using (SHA256 sha = SHA256.Create())
+                hash = sha.ComputeHash(bytes);
+            var name = new StringBuilder(hash.Length * 2);
+            foreach (byte value in hash)
+                name.Append(value.ToString("x2", CultureInfo.InvariantCulture));
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Dostępna Biblia", "ElevenLabs", name.ToString());
+        }
+
+        private void Pause()
+        {
+            try
+            {
+                if (synthesizer != null && synthesizer.State == SynthesizerState.Speaking)
+                    synthesizer.Pause();
+                if (sapi4 != null)
+                    Sapi4.Pause(sapi4);
+                if (media != null && mediaReady)
+                    media.Pause();
+                pauseWhenReady = true;
+                SetState(SpeechPlaybackState.Paused);
+            }
+            catch (Exception)
+            {
+                Fail("Nie udało się wstrzymać odtwarzania.");
+            }
+        }
+
+        private void Resume()
+        {
+            try
+            {
+                pauseWhenReady = false;
+                if (synthesizer != null && synthesizer.State == SynthesizerState.Paused)
+                {
+                    synthesizer.Resume();
+                    SetState(SpeechPlaybackState.Playing);
+                }
+                else if (sapi4 != null)
+                {
+                    Sapi4.Resume(sapi4);
+                    SetState(SpeechPlaybackState.Playing);
+                }
+                else if (media != null && mediaReady)
+                {
+                    media.Play();
+                    SetState(SpeechPlaybackState.Playing);
+                }
+                else
+                    SetState(SpeechPlaybackState.Preparing);
+            }
+            catch (Exception)
+            {
+                Fail("Nie udało się wznowić odtwarzania.");
+            }
+        }
+
+        private void StopInternal()
+        {
+            bool notify = ActiveOwner != null || State != SpeechPlaybackState.Idle;
+            generation++;
+            if (cancellation != null)
+            {
+                cancellation.Cancel();
+                cancellation.Dispose();
+                cancellation = null;
+            }
+            StopElevenStreamServer();
+            if (synthesizer != null)
+            {
+                try { synthesizer.SpeakAsyncCancelAll(); }
+                catch (Exception) { }
+                synthesizer.Dispose();
+                synthesizer = null;
+            }
+            if (sapi4Timer != null)
+            {
+                sapi4Timer.Stop();
+                sapi4Timer.Dispose();
+                sapi4Timer = null;
+            }
+            if (sapi4 != null)
+            {
+                try { Sapi4.Stop(sapi4); }
+                catch (Exception) { }
+                Sapi4.Release(sapi4);
+                sapi4 = null;
+            }
+            CloseMedia();
+            chunks = null;
+            prefetchedChunk = null;
+            prefetchedIndex = -1;
+            sessionFolder = null;
+            currentText = null;
+            ActiveOwner = null;
+            pauseWhenReady = false;
+            State = SpeechPlaybackState.Idle;
+            if (notify)
+                RaiseStateChanged();
+        }
+
+        private void CloseMedia()
+        {
+            if (media != null)
+            {
+                try { media.Stop(); }
+                catch (Exception) { }
+                media.Close();
+                media = null;
+            }
+            mediaReady = false;
+        }
+
+        private void StopElevenStreamServer()
+        {
+            if (elevenStreamListener != null)
+            {
+                try { elevenStreamListener.Stop(); }
+                catch (Exception) { }
+                elevenStreamListener = null;
+            }
+            elevenStreamTask = null;
+        }
+
+        private void Fail(string message)
+        {
+            StopInternal();
+            MessageBox.Show(ui.FindForm(), message, "Dostępna Biblia",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        private void SetState(SpeechPlaybackState state)
+        {
+            if (State == state)
+                return;
+            State = state;
+            RaiseStateChanged();
+        }
+
+        private void RaiseStateChanged()
+        {
+            EventHandler handler = StateChanged;
+            if (handler != null)
+                handler(this, EventArgs.Empty);
+        }
+
+        private void OnUi(Action action)
+        {
+            if (ui.IsDisposed)
+                return;
+            if (ui.InvokeRequired)
+                ui.BeginInvoke(action);
+            else
+                action();
+        }
+
+        public void Dispose()
+        {
+            StopInternal();
+        }
+    }
+
     internal sealed class BibleBook
     {
         internal readonly string Code;
@@ -661,81 +1831,521 @@ internal static class Liturgia
         return book.Name + (chapter == 0 ? " — wstęp" : " — rozdział " + chapter.ToString(CultureInfo.InvariantCulture));
     }
 
-    private sealed class ActionList : ComboBox
+    private sealed class SpeechSettingsPanel : UserControl
     {
-        internal event EventHandler ActionConfirmed;
+        private readonly SpeechController speech;
+        private readonly SpeechSettings settings;
+        private readonly ElevenLabsClient elevenLabs = new ElevenLabsClient();
+        private readonly ComboBox engine = SelectionList("Silnik mowy");
+        private readonly ComboBox systemVoice = SelectionList("Głos systemowy");
+        private readonly TrackBar rate = new TrackBar {
+            AccessibleName = "Prędkość mowy", Minimum = 50, Maximum = 200, Value = 100,
+            TickFrequency = 10, SmallChange = 5, LargeChange = 10, Width = 260
+        };
+        private readonly Label rateValue = new Label { AutoSize = true };
+        private readonly CheckBox readVerseNumbers = new CheckBox {
+            Text = "Odczytuj numery wersetów", AutoSize = true
+        };
+        private readonly TextBox apiKey = new TextBox {
+            AccessibleName = "Klucz API ElevenLabs", UseSystemPasswordChar = true, Width = 330
+        };
+        private readonly Button saveApiKey = new Button {
+            Text = "Zapisz i sprawdź klucz API", AutoSize = true
+        };
+        private readonly Button removeApiKey = new Button {
+            Text = "Usuń klucz API", AutoSize = true
+        };
+        private readonly ComboBox elevenVoice = SelectionList("Głos ElevenLabs");
+        private readonly Button sample = new Button {
+            Text = "Posłuchaj próbki", AutoSize = true
+        };
+        private readonly Label status = new Label {
+            AutoSize = true, Margin = new Padding(3, 8, 3, 8)
+        };
+        private readonly Control systemVoiceField;
+        private readonly Control rateField;
+        private readonly Control elevenVoiceField;
+        private readonly FlowLayoutPanel elevenControls;
+        private readonly List<SpeechVoice> coreVoices = new List<SpeechVoice>();
+        private readonly List<SpeechVoice> sapi4Voices = new List<SpeechVoice>();
+        private readonly List<SpeechVoice> sapi5Voices = new List<SpeechVoice>();
+        private List<ElevenLabsVoice> voices = new List<ElevenLabsVoice>();
+        private CancellationTokenSource voiceCancellation;
+        private bool filling;
+        private bool opened;
 
-        protected override bool ProcessCmdKey(ref Message message, Keys keyData)
+        internal SpeechSettingsPanel(SpeechController speech, SpeechSettings settings)
         {
-            if (keyData == Keys.Enter && !DroppedDown)
+            this.speech = speech;
+            this.settings = settings;
+            Dock = DockStyle.Fill;
+
+            var content = new FlowLayoutPanel {
+                Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown,
+                WrapContents = false, Padding = new Padding(16), TabIndex = 0
+            };
+            AddField(content, "&Silnik mowy", engine, 260);
+            systemVoiceField = AddField(content, "&Głos systemowy", systemVoice, 260);
+            rateField = AddField(content, "&Prędkość mowy", rate, 260);
+            rateValue.Margin = new Padding(0, 0, 0, 8);
+            content.Controls.Add(rateValue);
+            readVerseNumbers.Margin = new Padding(0, 4, 0, 12);
+            content.Controls.Add(readVerseNumbers);
+
+            elevenControls = new FlowLayoutPanel {
+                AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false,
+                Margin = Padding.Empty, TabStop = false
+            };
+            AddField(elevenControls, "&Klucz API ElevenLabs", apiKey, 330);
+            var keyButtons = new FlowLayoutPanel {
+                AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false,
+                Margin = new Padding(0, 0, 0, 8), TabStop = false
+            };
+            keyButtons.Controls.Add(saveApiKey);
+            keyButtons.Controls.Add(removeApiKey);
+            elevenControls.Controls.Add(keyButtons);
+            elevenVoiceField = AddField(elevenControls, "Głos &ElevenLabs", elevenVoice, 260);
+            content.Controls.Add(elevenControls);
+            sample.Margin = new Padding(0, 4, 0, 8);
+            content.Controls.Add(sample);
+            content.Controls.Add(status);
+            Controls.Add(content);
+
+            LoadSpeechEngines();
+            rate.Value = settings.RatePercent;
+            UpdateRateDescription();
+            readVerseNumbers.Checked = settings.ReadVerseNumbers;
+
+            engine.SelectedIndexChanged += EngineChanged;
+            systemVoice.SelectedIndexChanged += SystemVoiceChanged;
+            rate.ValueChanged += RateChanged;
+            readVerseNumbers.CheckedChanged += ReadVerseNumbersChanged;
+            elevenVoice.SelectedIndexChanged += ElevenVoiceChanged;
+            saveApiKey.Click += delegate { CheckAndSaveApiKey(); };
+            removeApiKey.Click += delegate { RemoveApiKey(); };
+            sample.Click += ToggleSample;
+            speech.StateChanged += SpeechStateChanged;
+            UpdateVisibility();
+            UpdateSampleButton();
+            UpdateApiKeyState();
+        }
+
+        internal void Open()
+        {
+            opened = true;
+            if (settings.Engine == "elevenlabs" && settings.GetApiKey() != null && voices.Count == 0)
+                LoadVoices(settings.GetApiKey(), false, false);
+        }
+
+        private void LoadSpeechEngines()
+        {
+            filling = true;
+            try
             {
-                if (ActionConfirmed != null)
-                    ActionConfirmed(this, EventArgs.Empty);
-                return true;
+                try
+                {
+                    foreach (Windows.Media.SpeechSynthesis.VoiceInformation voice in
+                        Windows.Media.SpeechSynthesis.SpeechSynthesizer.AllVoices)
+                        coreVoices.Add(new SpeechVoice(voice.Id, voice.DisplayName));
+                }
+                catch (Exception)
+                {
+                    coreVoices.Clear();
+                }
+
+                sapi4Voices.AddRange(Sapi4.GetVoices());
+
+                try
+                {
+                    using (var reader = new SpeechSynthesizer())
+                    {
+                        foreach (InstalledVoice installed in reader.GetInstalledVoices())
+                        {
+                            if (installed.Enabled)
+                                sapi5Voices.Add(new SpeechVoice(
+                                    installed.VoiceInfo.Name, installed.VoiceInfo.Name));
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                    sapi5Voices.Clear();
+                }
+
+                if (coreVoices.Count > 0)
+                    engine.Items.Add(new SpeechEngine("core", "Core Voice"));
+                if (sapi4Voices.Count > 0)
+                    engine.Items.Add(new SpeechEngine("sapi4", "SAPI 4"));
+                if (sapi5Voices.Count > 0)
+                    engine.Items.Add(new SpeechEngine("sapi5", "SAPI 5"));
+                engine.Items.Add(new SpeechEngine("elevenlabs", "ElevenLabs"));
+
+                int selected = -1;
+                for (int index = 0; index < engine.Items.Count; index++)
+                {
+                    if (((SpeechEngine)engine.Items[index]).Id == settings.Engine)
+                    {
+                        selected = index;
+                        break;
+                    }
+                }
+                engine.SelectedIndex = selected >= 0 ? selected : 0;
+                settings.Engine = SelectedEngine;
+                FillSystemVoices();
             }
-            return base.ProcessCmdKey(ref message, keyData);
+            catch (Exception)
+            {
+                status.Text = "Nie udało się odczytać głosów systemu Windows.";
+            }
+            finally
+            {
+                filling = false;
+            }
+        }
+
+        private string SelectedEngine
+        {
+            get
+            {
+                var selected = engine.SelectedItem as SpeechEngine;
+                return selected == null ? "elevenlabs" : selected.Id;
+            }
+        }
+
+        private void FillSystemVoices()
+        {
+            bool previous = filling;
+            filling = true;
+            systemVoice.BeginUpdate();
+            systemVoice.Items.Clear();
+            List<SpeechVoice> available = SelectedEngine == "core" ? coreVoices :
+                SelectedEngine == "sapi4" ? sapi4Voices : sapi5Voices;
+            foreach (SpeechVoice voice in available)
+                systemVoice.Items.Add(voice);
+
+            int selected = -1;
+            for (int index = 0; index < available.Count; index++)
+            {
+                SpeechVoice voice = available[index];
+                if ((SelectedEngine == "core" && voice.Id == settings.CoreVoiceId) ||
+                    (SelectedEngine == "sapi4" && voice.Index == settings.Sapi4VoiceIndex &&
+                        voice.Name == settings.Sapi4VoiceName) ||
+                    (SelectedEngine == "sapi5" && voice.Name == settings.SystemVoice))
+                {
+                    selected = index;
+                    break;
+                }
+            }
+            systemVoice.SelectedIndex = selected >= 0 ? selected :
+                (available.Count == 0 ? -1 : 0);
+            systemVoice.EndUpdate();
+            filling = previous;
+            if (systemVoice.SelectedItem != null && selected < 0)
+                SaveSelectedSystemVoice((SpeechVoice)systemVoice.SelectedItem);
+        }
+
+        private void SaveSelectedSystemVoice(SpeechVoice voice)
+        {
+            if (SelectedEngine == "core")
+                settings.SetCoreVoice(voice);
+            else if (SelectedEngine == "sapi4")
+                settings.SetSapi4Voice(voice);
+            else if (SelectedEngine == "sapi5")
+                settings.SystemVoice = voice.Name;
+        }
+
+        private void EngineChanged(object sender, EventArgs args)
+        {
+            if (filling)
+                return;
+            speech.Stop();
+            try
+            {
+                settings.Engine = SelectedEngine;
+                FillSystemVoices();
+                UpdateVisibility();
+                UpdateSampleButton();
+                if (opened && settings.Engine == "elevenlabs" && settings.GetApiKey() != null &&
+                    voices.Count == 0)
+                    LoadVoices(settings.GetApiKey(), false, false);
+            }
+            catch (Exception error)
+            {
+                ShowSettingsError("Nie udało się zapisać ustawienia. " + error.Message);
+            }
+        }
+
+        private void SystemVoiceChanged(object sender, EventArgs args)
+        {
+            if (filling || systemVoice.SelectedItem == null)
+                return;
+            speech.Stop();
+            try { SaveSelectedSystemVoice((SpeechVoice)systemVoice.SelectedItem); }
+            catch (Exception error) { ShowSettingsError("Nie udało się zapisać głosu. " + error.Message); }
+            UpdateSampleButton();
+        }
+
+        private void RateChanged(object sender, EventArgs args)
+        {
+            UpdateRateDescription();
+            if (filling)
+                return;
+            speech.Stop();
+            try { settings.RatePercent = rate.Value; }
+            catch (Exception error) { ShowSettingsError("Nie udało się zapisać prędkości. " + error.Message); }
+        }
+
+        private void UpdateRateDescription()
+        {
+            string value = rate.Value.ToString(CultureInfo.InvariantCulture) + "%";
+            rateValue.Text = "Wybrana prędkość: " + value;
+            rate.AccessibleDescription = value;
+        }
+
+        private void ReadVerseNumbersChanged(object sender, EventArgs args)
+        {
+            try { settings.ReadVerseNumbers = readVerseNumbers.Checked; }
+            catch (Exception error) { ShowSettingsError("Nie udało się zapisać ustawienia. " + error.Message); }
+        }
+
+        private void ElevenVoiceChanged(object sender, EventArgs args)
+        {
+            if (filling || elevenVoice.SelectedIndex < 0 || elevenVoice.SelectedIndex >= voices.Count)
+                return;
+            speech.Stop();
+            try { settings.SetElevenVoice(voices[elevenVoice.SelectedIndex]); }
+            catch (Exception error) { ShowSettingsError("Nie udało się zapisać głosu. " + error.Message); }
+            UpdateSampleButton();
+        }
+
+        private void CheckAndSaveApiKey()
+        {
+            string value = apiKey.Text.Trim();
+            if (value.Length == 0)
+            {
+                ShowSettingsError("Wpisz klucz API ElevenLabs.");
+                apiKey.Focus();
+                return;
+            }
+            LoadVoices(value, true, true);
+        }
+
+        private async void LoadVoices(string key, bool saveKey, bool showSuccess)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+                return;
+            if (voiceCancellation != null)
+            {
+                voiceCancellation.Cancel();
+                voiceCancellation.Dispose();
+            }
+            voiceCancellation = new CancellationTokenSource();
+            CancellationTokenSource request = voiceCancellation;
+            SetBusy(true);
+            status.Text = "Pobieranie głosów ElevenLabs…";
+            try
+            {
+                List<ElevenLabsVoice> loaded = await elevenLabs.GetVoices(key, request.Token);
+                if (request.IsCancellationRequested || IsDisposed)
+                    return;
+                if (loaded.Count == 0)
+                    throw new ElevenLabsException("ElevenLabs nie zwrócił żadnych dostępnych głosów.");
+                if (saveKey)
+                    settings.SetApiKey(key);
+                ApplyVoices(loaded);
+                apiKey.Clear();
+                UpdateApiKeyState();
+                status.Text = "Dostępnych głosów ElevenLabs: " +
+                    loaded.Count.ToString(CultureInfo.InvariantCulture) + ".";
+                if (showSuccess)
+                    MessageBox.Show(this, "Klucz API zapisany. " + status.Text,
+                        "Dostępna Biblia", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (ElevenLabsException error)
+            {
+                if (!request.IsCancellationRequested)
+                    ShowSettingsError(error.Message);
+            }
+            catch (Exception)
+            {
+                if (!request.IsCancellationRequested)
+                    ShowSettingsError("Nie udało się połączyć z ElevenLabs. Sprawdź połączenie i spróbuj ponownie.");
+            }
+            finally
+            {
+                if (!IsDisposed && voiceCancellation == request)
+                {
+                    voiceCancellation.Dispose();
+                    voiceCancellation = null;
+                    SetBusy(false);
+                }
+            }
+        }
+
+        private void ApplyVoices(List<ElevenLabsVoice> loaded)
+        {
+            filling = true;
+            voices = loaded;
+            elevenVoice.BeginUpdate();
+            elevenVoice.Items.Clear();
+            foreach (ElevenLabsVoice voice in voices)
+                elevenVoice.Items.Add(voice);
+            int selected = voices.FindIndex(voice => voice.Id == settings.ElevenVoiceId);
+            elevenVoice.SelectedIndex = selected >= 0 ? selected : 0;
+            elevenVoice.EndUpdate();
+            filling = false;
+            settings.SetElevenVoice(voices[elevenVoice.SelectedIndex]);
+            UpdateSampleButton();
+        }
+
+        private void RemoveApiKey()
+        {
+            speech.Stop();
+            if (voiceCancellation != null)
+            {
+                voiceCancellation.Cancel();
+                voiceCancellation.Dispose();
+                voiceCancellation = null;
+            }
+            try { settings.ClearApiKey(); }
+            catch (Exception error) { ShowSettingsError("Nie udało się usunąć klucza. " + error.Message); return; }
+            filling = true;
+            voices.Clear();
+            elevenVoice.Items.Clear();
+            filling = false;
+            apiKey.Clear();
+            status.Text = "Klucz API ElevenLabs został usunięty.";
+            UpdateApiKeyState();
+            UpdateSampleButton();
+        }
+
+        private void ToggleSample(object sender, EventArgs args)
+        {
+            if (speech.ActiveOwner == this && speech.State != SpeechPlaybackState.Idle)
+                speech.Stop();
+            else
+                speech.Toggle(this, "To jest próbka wybranego głosu.");
+        }
+
+        private void SpeechStateChanged(object sender, EventArgs args)
+        {
+            UpdateSampleButton();
+        }
+
+        private void UpdateSampleButton()
+        {
+            bool active = speech.ActiveOwner == this && speech.State != SpeechPlaybackState.Idle;
+            sample.Text = active ? "Zatrzymaj próbkę" : "Posłuchaj próbki";
+            sample.Enabled = active || (settings.Engine != "elevenlabs" ? systemVoice.Items.Count > 0 :
+                settings.GetApiKey() != null && !string.IsNullOrWhiteSpace(settings.ElevenVoiceId) &&
+                voiceCancellation == null);
+        }
+
+        private void UpdateVisibility()
+        {
+            bool eleven = settings.Engine == "elevenlabs";
+            systemVoiceField.Visible = !eleven;
+            rateField.Visible = !eleven;
+            rateValue.Visible = !eleven;
+            elevenControls.Visible = eleven;
+            elevenVoiceField.Visible = eleven && settings.GetApiKey() != null;
+        }
+
+        private void UpdateApiKeyState()
+        {
+            bool saved = settings.GetApiKey() != null;
+            apiKey.AccessibleDescription = saved ?
+                "Klucz jest zapisany. Wpisz nowy, aby go zmienić." : null;
+            removeApiKey.Enabled = saved && voiceCancellation == null;
+            elevenVoiceField.Visible = settings.Engine == "elevenlabs" && saved;
+        }
+
+        private void SetBusy(bool busy)
+        {
+            saveApiKey.Enabled = !busy;
+            saveApiKey.Text = busy ? "Sprawdzanie klucza API…" : "Zapisz i sprawdź klucz API";
+            removeApiKey.Enabled = !busy && settings.GetApiKey() != null;
+            elevenVoice.Enabled = !busy && voices.Count > 0;
+            UpdateSampleButton();
+        }
+
+        private void ShowSettingsError(string message)
+        {
+            status.Text = message;
+            MessageBox.Show(this, message, "Dostępna Biblia",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                speech.StateChanged -= SpeechStateChanged;
+                if (voiceCancellation != null)
+                {
+                    voiceCancellation.Cancel();
+                    voiceCancellation.Dispose();
+                    voiceCancellation = null;
+                }
+            }
+            base.Dispose(disposing);
         }
     }
 
     private sealed class QuotePanel : UserControl
     {
         private readonly ComboBox category = SelectionList("Kategoria cytatu");
-        private readonly ActionList actions = new ActionList {
-            AccessibleName = "Akcja", AccessibleDescription = "Wybierz akcję i naciśnij Enter.",
-            DropDownStyle = ComboBoxStyle.DropDownList
-        };
+        private readonly Button draw = new Button { Text = "&Losuj cytat", AutoSize = true };
+        private readonly Button save = new Button { Text = "&Zapisz do TXT", AutoSize = true };
+        private readonly Button back = new Button { Text = "&Powrót", AutoSize = true };
         private readonly Label status = new Label {
             AutoSize = true, Margin = new Padding(3, 8, 3, 8)
         };
         private readonly TextBox result = ReadingBox("Wylosowany cytat");
         private readonly Control categoryField;
 
+        internal IButtonControl DrawButton { get { return draw; } }
+
         internal QuotePanel()
         {
             Dock = DockStyle.Fill;
             var bar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, TabIndex = 0 };
             categoryField = AddField(bar, "&Kategoria", category, 220);
-            AddField(bar, "&Akcja", actions, 135);
+            AddToolbarButtons(bar, draw, save, back);
             var layout = ReadingLayout(bar, result, status);
             Controls.Add(layout);
             category.Items.AddRange(QuoteCategories);
             category.SelectedIndex = 0;
-            actions.ActionConfirmed += RunAction;
+            draw.Click += delegate { DrawQuote(); };
+            save.Click += delegate {
+                SaveText(this, status, "Zapisz cytat do pliku tekstowego",
+                    "Cytat biblijny - " + DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), result.Text);
+            };
+            back.Click += delegate {
+                ShowCategories();
+                category.Focus();
+            };
             ShowCategories();
         }
 
         private void ShowCategories()
         {
             result.Clear();
+            result.Visible = false;
             categoryField.Visible = true;
-            actions.Items.Clear();
-            actions.Items.Add("Losuj cytat");
-            actions.SelectedIndex = 0;
-            status.Text = "Wybierz kategorię i zatwierdź akcję „Losuj cytat” klawiszem Enter.";
-        }
-
-        private void RunAction(object sender, EventArgs args)
-        {
-            switch ((string)actions.SelectedItem)
-            {
-                case "Losuj cytat":
-                case "Losuj ponownie":
-                    DrawQuote();
-                    break;
-                case "Zapisz do TXT":
-                    SaveText(this, status, "Zapisz cytat do pliku tekstowego",
-                        "Cytat biblijny - " + DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), result.Text);
-                    break;
-                case "Powrót":
-                    ShowCategories();
-                    category.Focus();
-                    break;
-            }
+            draw.Text = "&Losuj cytat";
+            save.Visible = true;
+            save.Enabled = false;
+            back.Visible = false;
+            status.Text = "Wybierz kategorię i naciśnij Losuj cytat.";
         }
 
         private async void DrawQuote()
         {
-            category.Enabled = actions.Enabled = false;
+            category.Enabled = draw.Enabled = save.Enabled = back.Enabled = false;
             status.Text = "Losowanie cytatu…";
             try
             {
@@ -743,10 +2353,12 @@ internal static class Liturgia
                 if (IsDisposed)
                     return;
                 result.Text = text;
+                result.Visible = true;
                 categoryField.Visible = false;
-                actions.Items.Clear();
-                actions.Items.AddRange(new object[] { "Losuj ponownie", "Zapisz do TXT", "Powrót" });
-                actions.SelectedIndex = 0;
+                draw.Text = "&Losuj ponownie";
+                save.Visible = true;
+                save.Enabled = true;
+                back.Visible = true;
                 status.Text = "Wylosowano cytat.";
                 if (Visible)
                     FocusReading(result);
@@ -766,7 +2378,10 @@ internal static class Liturgia
             finally
             {
                 if (!IsDisposed)
-                    category.Enabled = actions.Enabled = true;
+                {
+                    category.Enabled = draw.Enabled = back.Enabled = true;
+                    save.Enabled = result.Visible && result.TextLength > 0;
+                }
             }
         }
     }
@@ -883,6 +2498,8 @@ internal static class Liturgia
 
     private sealed class BiblePanel : UserControl
     {
+        private readonly SpeechController speech;
+        private readonly SpeechSettings speechSettings;
         private readonly ComboBox testament = SelectionList("Co chcesz czytać");
         private readonly ComboBox bookList = SelectionList("Wybierz księgę");
         private readonly ComboBox chapterList = SelectionList("Wybierz rozdział");
@@ -890,9 +2507,17 @@ internal static class Liturgia
             Text = "&Czytaj", AccessibleName = "Czytaj", AccessibleRole = AccessibleRole.PushButton,
             AutoSize = true, TabIndex = 6
         };
+        private readonly Button listen = new Button {
+            Text = "&Posłuchaj", AccessibleName = "Posłuchaj", AccessibleRole = AccessibleRole.PushButton,
+            AutoSize = true, TabIndex = 7
+        };
+        private readonly Button stop = new Button {
+            Text = "&Zatrzymaj", AccessibleName = "Zatrzymaj", AccessibleRole = AccessibleRole.PushButton,
+            AutoSize = true, TabIndex = 8, Visible = false
+        };
         private readonly Button save = new Button {
             Text = "&Zapisz do TXT", AccessibleName = "Zapisz do TXT", AccessibleRole = AccessibleRole.PushButton,
-            AutoSize = true, TabIndex = 7
+            AutoSize = true, TabIndex = 9
         };
         private readonly Label status = new Label { AutoSize = true, Margin = new Padding(3, 8, 3, 8) };
         private readonly TextBox result = ReadingBox("Tekst Biblii");
@@ -904,14 +2529,16 @@ internal static class Liturgia
 
         internal IButtonControl ReadButton { get { return read; } }
 
-        internal BiblePanel()
+        internal BiblePanel(SpeechController speech, SpeechSettings speechSettings)
         {
+            this.speech = speech;
+            this.speechSettings = speechSettings;
             Dock = DockStyle.Fill;
             var bar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, TabIndex = 0 };
             AddField(bar, "Co chcesz czytać", testament, 104);
             AddField(bar, "&Księga", bookList, 210);
             AddField(bar, "&Rozdział", chapterList, 65);
-            AddToolbarButtons(bar, read, save);
+            AddToolbarButtons(bar, read, listen, stop, save);
             var layout = ReadingLayout(bar, result, status);
             Controls.Add(layout);
 
@@ -924,8 +2551,12 @@ internal static class Liturgia
                     LoadChapters();
             };
             read.Click += ReadOrSave;
+            listen.Click += ReadOrSave;
+            stop.Click += delegate { speech.StopIfOwner(this); };
             save.Click += ReadOrSave;
-            read.Enabled = save.Enabled = chapterList.Enabled = false;
+            speech.StateChanged += SpeechStateChanged;
+            read.Enabled = listen.Enabled = save.Enabled = chapterList.Enabled = false;
+            UpdateSpeechButtons();
         }
 
         internal void Open()
@@ -956,7 +2587,8 @@ internal static class Liturgia
             chapterList.Items.Clear();
             result.Clear();
             loadedBook = null;
-            read.Enabled = save.Enabled = chapterList.Enabled = false;
+            speech.StopIfOwner(this);
+            read.Enabled = listen.Enabled = save.Enabled = chapterList.Enabled = false;
             status.Text = "Pobieranie listy rozdziałów…";
             try
             {
@@ -971,7 +2603,7 @@ internal static class Liturgia
                 foreach (int number in numbers)
                     chapterList.Items.Add(number == 0 ? (object)"0 — Wstęp" : number);
                 chapterList.SelectedIndex = 0;
-                read.Enabled = save.Enabled = chapterList.Enabled = true;
+                read.Enabled = listen.Enabled = save.Enabled = chapterList.Enabled = true;
                 status.Text = "Wybierz księgę i rozdział.";
             }
             catch (Exception error)
@@ -993,11 +2625,14 @@ internal static class Liturgia
             var book = (BibleBook)bookList.SelectedItem;
             int chapter = chapters[book][chapterList.SelectedIndex];
             bool saveRequested = sender == save;
-            testament.Enabled = bookList.Enabled = chapterList.Enabled = read.Enabled = save.Enabled = false;
+            bool listenRequested = sender == listen;
+            testament.Enabled = bookList.Enabled = chapterList.Enabled = read.Enabled =
+                listen.Enabled = save.Enabled = false;
             try
             {
-                if (!saveRequested || loadedBook != book || loadedChapter != chapter)
+                if ((!saveRequested && !listenRequested) || loadedBook != book || loadedChapter != chapter)
                 {
+                    speech.StopIfOwner(this);
                     loadedBook = null;
                     result.Clear();
                     status.Text = "Pobieranie rozdziału…";
@@ -1011,6 +2646,12 @@ internal static class Liturgia
                 status.Text = ChapterTitle(book, chapter);
                 if (saveRequested && Visible)
                     SaveText(this, status, "Zapisz rozdział Biblii do pliku tekstowego", status.Text, result.Text);
+                else if (listenRequested && Visible)
+                {
+                    string speechText = speechSettings.ReadVerseNumbers ?
+                        result.Text : WithoutVerseNumbers(result.Text);
+                    speech.Toggle(this, speechText);
+                }
                 else if (Visible)
                     FocusReading(result);
             }
@@ -1024,16 +2665,40 @@ internal static class Liturgia
             {
                 if (!IsDisposed)
                 {
-                    testament.Enabled = bookList.Enabled = chapterList.Enabled = read.Enabled = save.Enabled = true;
+                    testament.Enabled = bookList.Enabled = chapterList.Enabled = read.Enabled =
+                        listen.Enabled = save.Enabled = true;
                     if (saveRequested && Visible)
                         save.Focus();
                 }
             }
         }
+
+        private void SpeechStateChanged(object sender, EventArgs args)
+        {
+            UpdateSpeechButtons();
+        }
+
+        private void UpdateSpeechButtons()
+        {
+            bool active = speech.ActiveOwner == this && speech.State != SpeechPlaybackState.Idle;
+            stop.Visible = active;
+            listen.Text = !active ? "&Posłuchaj" :
+                speech.State == SpeechPlaybackState.Paused ? "&Wznów" : "&Pauza";
+            listen.AccessibleName = listen.Text.Replace("&", "");
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                speech.StateChanged -= SpeechStateChanged;
+            base.Dispose(disposing);
+        }
     }
 
     private sealed class ReaderWindow : Form
     {
+        private readonly SpeechSettings speechSettings;
+        private readonly SpeechController speech;
         private readonly ComboBox day = SelectionList("Wybierz dzień");
         private readonly ComboBox month = SelectionList("Wybierz miesiąc");
         private readonly ComboBox year = SelectionList("Wybierz rok");
@@ -1042,9 +2707,17 @@ internal static class Liturgia
             Text = "&Czytaj", AccessibleName = "Czytaj", AccessibleRole = AccessibleRole.PushButton,
             AutoSize = true, TabIndex = 8
         };
+        private readonly Button listen = new Button {
+            Text = "&Posłuchaj", AccessibleName = "Posłuchaj", AccessibleRole = AccessibleRole.PushButton,
+            AutoSize = true, TabIndex = 9
+        };
+        private readonly Button stop = new Button {
+            Text = "&Zatrzymaj", AccessibleName = "Zatrzymaj", AccessibleRole = AccessibleRole.PushButton,
+            AutoSize = true, TabIndex = 10, Visible = false
+        };
         private readonly Button save = new Button {
             Text = "&Zapisz do TXT", AccessibleName = "Zapisz do TXT", AccessibleRole = AccessibleRole.PushButton,
-            AutoSize = true, TabIndex = 9
+            AutoSize = true, TabIndex = 11
         };
         private readonly TextBox result = ReadingBox("Treść liturgii");
         private readonly Label status = new Label { AutoSize = true, Text = "Wybierz datę i naciśnij Czytaj." };
@@ -1053,6 +2726,8 @@ internal static class Liturgia
 
         internal ReaderWindow()
         {
+            speechSettings = new SpeechSettings();
+            speech = new SpeechController(this, speechSettings);
             Text = "Dostępna Biblia";
             ClientSize = new Size(740, 520);
             MinimumSize = new Size(610, 385);
@@ -1066,30 +2741,37 @@ internal static class Liturgia
             AddField(dateBar, "&Miesiąc", month, 115);
             AddField(dateBar, "&Rok", year, 78);
             AddField(dateBar, "C&zęść liturgii", part, 118);
-            AddToolbarButtons(dateBar, read, save);
+            AddToolbarButtons(dateBar, read, listen, stop, save);
             var layout = ReadingLayout(dateBar, result, status);
             var tabs = new TabControl { Dock = DockStyle.Fill, AccessibleName = "Liturgia i Biblia" };
             var liturgyTab = new TabPage("Liturgia dnia");
             var bibleTab = new TabPage("Czytaj Biblię");
             var quoteTab = new TabPage("Losuj cytat");
             var searchTab = new TabPage("Wyszukaj");
-            var bible = new BiblePanel();
+            var settingsTab = new TabPage("Ustawienia");
+            var bible = new BiblePanel(speech, speechSettings);
             var quotes = new QuotePanel();
             var searchPanel = new SearchPanel();
+            var speechOptions = new SpeechSettingsPanel(speech, speechSettings);
             liturgyTab.Controls.Add(layout);
             bibleTab.Controls.Add(bible);
             quoteTab.Controls.Add(quotes);
             searchTab.Controls.Add(searchPanel);
+            settingsTab.Controls.Add(speechOptions);
             tabs.TabPages.Add(liturgyTab);
             tabs.TabPages.Add(bibleTab);
             tabs.TabPages.Add(quoteTab);
             tabs.TabPages.Add(searchTab);
+            tabs.TabPages.Add(settingsTab);
             tabs.SelectedIndexChanged += delegate {
                 AcceptButton = tabs.SelectedTab == searchTab ? searchPanel.SearchButton :
-                    tabs.SelectedTab == quoteTab ? null :
-                    tabs.SelectedTab == bibleTab ? bible.ReadButton : read;
+                    tabs.SelectedTab == quoteTab ? quotes.DrawButton :
+                    tabs.SelectedTab == bibleTab ? bible.ReadButton :
+                    tabs.SelectedTab == liturgyTab ? read : null;
                 if (tabs.SelectedTab == bibleTab)
                     bible.Open();
+                if (tabs.SelectedTab == settingsTab)
+                    speechOptions.Open();
             };
             Controls.Add(tabs);
 
@@ -1108,9 +2790,14 @@ internal static class Liturgia
             month.SelectedIndexChanged += delegate { UpdateDays((int)day.SelectedItem); };
             year.SelectedIndexChanged += delegate { UpdateDays((int)day.SelectedItem); };
             read.Click += LoadReading;
+            listen.Click += LoadReading;
+            stop.Click += delegate { speech.StopIfOwner(this); };
             save.Click += LoadReading;
+            speech.StateChanged += SpeechStateChanged;
             AcceptButton = read;
             Shown += delegate { tabs.Focus(); };
+            FormClosed += delegate { speech.Dispose(); };
+            UpdateSpeechButtons();
         }
 
         private void UpdateDays(int preferred)
@@ -1131,11 +2818,14 @@ internal static class Liturgia
             var date = new DateTime((int)year.SelectedItem, month.SelectedIndex + 1, (int)day.SelectedItem);
             var selectedPart = (Part)part.SelectedIndex;
             bool saveRequested = sender == save;
-            read.Enabled = save.Enabled = day.Enabled = month.Enabled = year.Enabled = part.Enabled = false;
+            bool listenRequested = sender == listen;
+            read.Enabled = listen.Enabled = save.Enabled = day.Enabled = month.Enabled =
+                year.Enabled = part.Enabled = false;
             try
             {
-                if (!saveRequested || loadedDate != date || loadedPart != selectedPart)
+                if ((!saveRequested && !listenRequested) || loadedDate != date || loadedPart != selectedPart)
                 {
+                    speech.StopIfOwner(this);
                     loadedDate = null;
                     result.Clear();
                     status.Text = "Pobieranie czytań…";
@@ -1158,6 +2848,11 @@ internal static class Liturgia
                         date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " - " + part.SelectedItem, result.Text);
                     return;
                 }
+                if (listenRequested)
+                {
+                    speech.Toggle(this, result.Text);
+                    return;
+                }
                 FocusReading(result);
             }
             catch (Exception error)
@@ -1171,11 +2866,26 @@ internal static class Liturgia
             {
                 if (!IsDisposed)
                 {
-                    read.Enabled = save.Enabled = day.Enabled = month.Enabled = year.Enabled = part.Enabled = true;
+                    read.Enabled = listen.Enabled = save.Enabled = day.Enabled = month.Enabled =
+                        year.Enabled = part.Enabled = true;
                     if (saveRequested)
                         save.Focus();
                 }
             }
+        }
+
+        private void SpeechStateChanged(object sender, EventArgs args)
+        {
+            UpdateSpeechButtons();
+        }
+
+        private void UpdateSpeechButtons()
+        {
+            bool active = speech.ActiveOwner == this && speech.State != SpeechPlaybackState.Idle;
+            stop.Visible = active;
+            listen.Text = !active ? "&Posłuchaj" :
+                speech.State == SpeechPlaybackState.Paused ? "&Wznów" : "&Pauza";
+            listen.AccessibleName = listen.Text.Replace("&", "");
         }
 
         private void ShowError(string message)
