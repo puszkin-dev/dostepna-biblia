@@ -37,7 +37,7 @@ if (-not $Wyjscie) {
 New-Item -ItemType Directory -Path $Wyjscie -Force | Out-Null
 $source = Join-Path $PSScriptRoot 'DostepnaBiblia.cs'
 $exe = Join-Path $Wyjscie 'Dostępna Biblia.exe'
-& $compiler /nologo /target:winexe /optimize+ /codepage:65001 "/out:$exe" $references $source
+& $compiler /nologo /target:winexe /platform:x86 /optimize+ /codepage:65001 "/out:$exe" $references $source
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'App.config') -Destination "$exe.config" -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Dokumentacja.txt') -Destination $Wyjscie

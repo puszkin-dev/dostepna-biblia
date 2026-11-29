@@ -144,7 +144,8 @@ wstrzymać głos, wznowić go lub zatrzymać. Na karcie „Ustawienia”
 wybierzesz silnik, głos, szybkość czytania i głośność.
 
 Core Voice i SAPI 5 korzystają z głosów dostępnych w Windows.
-SAPI 4 pojawia się, jeśli system udostępnia zgodne głosy.
+Program działa jako proces 32-bitowy. SAPI 4 pojawia się, jeśli
+Windows udostępnia zgodne głosy przez kontrolkę DirectSS.
 ElevenLabs jest opcjonalną usługą internetową. Wymaga własnego
 klucza API, a tekst przeznaczony do odczytu jest przekazywany usłudze.
 Pobrany tekst możesz również czytać za pomocą NVDA.

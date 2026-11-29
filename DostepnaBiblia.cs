@@ -600,7 +600,7 @@ internal static class Liturgia
 
     private static class Sapi4
     {
-        private const string ProgId = "ActiveVoice.ActiveVoice";
+        private static readonly Guid DirectSpeechClass = new Guid("EEE78591-FE22-11D0-8BEF-0060081841DE");
 
         internal static List<SpeechVoice> GetVoices()
         {
@@ -630,7 +630,7 @@ internal static class Liturgia
 
         internal static object Create()
         {
-            Type type = Type.GetTypeFromProgID(ProgId, false);
+            Type type = Type.GetTypeFromCLSID(DirectSpeechClass, false);
             if (type == null)
                 throw new InvalidOperationException("SAPI 4 nie jest zainstalowane.");
             return Activator.CreateInstance(type);
