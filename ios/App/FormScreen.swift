@@ -1,6 +1,8 @@
 import UIKit
 import UniformTypeIdentifiers
 
+enum ReadingAction { case read, listen, save }
+
 /// Wspólne zachowanie kart: pobieranie, ogłaszanie stanu i zapis przez systemową aplikację Pliki.
 class FormScreen: UIViewController, UIDocumentPickerDelegate {
     let service = BibleService()
@@ -9,6 +11,7 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
     let status = UILabel()
     private let activity = UIActivityIndicatorView(style: .medium)
     private var controls: [UIControl] = []
+    private var listeningRequest = UUID()
     private var busy = false
     private var temporaryDirectory: URL?
     private(set) var reading: Reading?
@@ -123,15 +126,22 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
         appearance.baseBackgroundColor = BookStyle.accent
         appearance.baseForegroundColor = primary ? BookStyle.onAccent : BookStyle.accent
         appearance.titleLineBreakMode = .byWordWrapping
-        let symbols = ["Czytaj": "book", "Losuj cytat": "quote.bubble", "Szukaj": "magnifyingglass",
+        let symbols = ["Czytaj": "book", "Posłuchaj": "speaker.wave.2", "Losuj cytat": "quote.bubble", "Szukaj": "magnifyingglass",
                        "Zapisz do TXT": "square.and.arrow.down"]
-        if let symbol = symbols[title] {
-            appearance.image = UIImage(systemName: symbol)
-            appearance.imagePadding = 8
-        }
         appearance.title = title
         appearance.cornerStyle = .medium
         let button = UIButton(configuration: appearance, primaryAction: UIAction { _ in action() })
+        if let symbol = symbols[title] {
+            func updateIcon(_ button: UIButton) {
+                let large = button.traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+                button.configuration?.image = large ? nil : UIImage(systemName: symbol)
+                button.configuration?.imagePadding = large ? 0 : 8
+            }
+            updateIcon(button)
+            button.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) {
+                (button: UIButton, _: UITraitCollection) in updateIcon(button)
+            }
+        }
         button.titleLabel?.numberOfLines = 0
         button.titleLabel?.adjustsFontForContentSizeCategory = true
         addControl(button, to: stack)
@@ -173,21 +183,48 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
         }
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        listeningRequest = UUID()
+    }
+
     func clearResult() {
+        listeningRequest = UUID()
         reading = nil
         status.text = nil
     }
 
-    func display(_ value: Reading, save: Bool = false) {
+    func loadReading(_ action: ReadingAction, message: String, fetch: @escaping () async throws -> Reading) {
+        if action != .read, let reading {
+            display(reading, action: action)
+            return
+        }
+        let request = listeningRequest
+        perform(message) { [self] in
+            let value = try await fetch()
+            // Spóźniona odpowiedź nie może włączyć mowy po zmianie karty lub wyboru.
+            guard action != .listen || request == listeningRequest else { return }
+            display(value, action: action)
+        }
+    }
+
+    func display(_ value: Reading, action: ReadingAction = .read) {
         reading = value
         status.text = value.name
         guard visible else { return }
-        if save { export(value) } else { openReading() }
+        switch action {
+        case .save: export(value)
+        case .read: openReading()
+        case .listen:
+            guard view.window?.windowScene?.activationState == .foregroundActive else { return }
+            openReading(listen: true)
+        }
     }
 
-    func openReading() {
+    func openReading(listen: Bool = false) {
         guard let reading else { return }
         let reader = TextScreen(reading: reading)
+        reader.resumeOnOpen = listen
         reader.onSave = { [weak self] in self?.export(reading) }
         navigationController?.pushViewController(reader, animated: !UIAccessibility.isReduceMotionEnabled)
     }
@@ -228,6 +265,7 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
 
 final class TextScreen: UIViewController {
     private let reading: Reading
+    private var speechText: String { reading.speechText(readVerseNumbers: SpeechPreferences().readVerseNumbers) }
     private let textView = UITextView()
     var resumeOnOpen = false
     private var resumable = false
@@ -318,12 +356,12 @@ final class TextScreen: UIViewController {
         updatePlayback()
     }
     @objc private func updatePlayback() {
-        let state = SpeechReader.shared.state
+        let state: SpeechReader.State = resumeOnOpen ? .preparing : SpeechReader.shared.state
         let label: String
         switch state {
         case .idle:
             if SpeechPreferences().cloudSelected, let (book, _) = ElevenBookmark.load(), book.title == reading.name {
-                resumable = book.parts == ElevenText.chunks(ElevenText.clean(reading.text)) || book.parts.joined(separator: "\n\n") == reading.text
+                resumable = book.parts == ElevenText.chunks(ElevenText.clean(speechText)) || book.parts.joined(separator: "\n\n") == speechText
             } else { resumable = false }
             label = resumable ? "Wznów czytanie" : "Czytaj na głos"
         case .preparing: label = "Przygotowywanie mowy…"
@@ -359,7 +397,8 @@ final class TextScreen: UIViewController {
     @objc private func startSpeech() { beginSpeech(fromBeginning: true) }
     private func beginSpeech(fromBeginning: Bool) {
         do {
-            if let message = try SpeechReader.shared.start(reading.text, title: reading.name, fromBeginning: fromBeginning) {
+            if let message = try SpeechReader.shared.start(speechText, title: reading.name, fromBeginning: fromBeginning,
+                                                         chapter: reading.verses.isEmpty ? nil : reading) {
                 let alert = UIAlertController(title: "Zmieniono głos", message: message, preferredStyle: .alert)
                 alert.addAction(UIAlertAction(title: "OK", style: .default))
                 present(alert, animated: true)
@@ -388,7 +427,10 @@ final class TextScreen: UIViewController {
         super.viewDidAppear(animated)
         if resumeOnOpen {
             resumeOnOpen = false
-            beginSpeech(fromBeginning: false)
+            if view.window?.windowScene?.activationState == .foregroundActive {
+                beginSpeech(fromBeginning: false)
+            }
+            updatePlayback()
         }
         if let destination {
             self.destination = nil
@@ -399,7 +441,9 @@ final class TextScreen: UIViewController {
         } else if firstOpen {
             firstOpen = false
             textView.scrollRangeToVisible(NSRange(location: 0, length: 0))
-            UIAccessibility.post(notification: .screenChanged, argument: play)
+            if presentedViewController == nil {
+                UIAccessibility.post(notification: .screenChanged, argument: play.isEnabled ? play : halt)
+            }
         }
     }
 

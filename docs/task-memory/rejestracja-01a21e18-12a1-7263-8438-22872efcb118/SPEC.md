@@ -69,3 +69,7 @@ R-031 — wszystkie wejścia do regulacji wielkości liter, tytuł jej ekranu i 
 R-032 — nie przełączać systemowej blokady orientacji iPhone’a na potrzeby testów; poziom zadawać narzędziem testowym, sprawdzać układ, a gdy to nie działa, używać symulatora. Na zgłoszenie właściciela przywrócić blokadę pionową, jeśli jest wyłączona.
 
 R-033 — Przenieść na iOS zachowanie liturgii z PR nr 1 Zvonimira (Windows 1.1.3, main acf8194): trzy Msze 25 grudnia z nazwami przy wybranych częściach, usunięcie martwych wskazówek wigilijnych, Wielka Sobota z Wigilią lub wyjaśnieniem przy braku wpisu. Zachować opublikowane teksty w razie awarii dodatkowego źródła. Sprawdzić na rzeczywistym iPhonie, bez zmiany wersji, buildu i dystrybucji.
+
+R-034 — Porównać aktualny main 5b32473 z iOS i przenieść bezpośrednie „Posłuchaj” Dacha na karty Liturgia i Czytaj Biblię. Jeden wybór pobiera albo wykorzystuje aktualny tekst i uruchamia ten sam czytnik i transport; „Czytaj” bez automatycznej mowy. Zachować ustawienia, krok 5%, numer buildu i zasady dystrybucji. Sprawdzić na iPhonie z VoiceOver.
+
+Zakres R-034 obejmuje cały przyrost od Windows 1.1.3: układ i akcje kart, pamięć głosu dla silnika, ustawienia i reset, odczyt numerów wersetów, pomijanie adresów i ozdobników w mowie, błędy, obsługę Eleven Labs i różnice platformowe. Wzorzec: Windows, nie Android. Według autora losowanie na iOS już działa właściwie — nie zmieniać go na wzór technicznej poprawki Windows. Wygląd sprawdza wykonawca na rzeczywistych zrzutach, nie grupa testerów.

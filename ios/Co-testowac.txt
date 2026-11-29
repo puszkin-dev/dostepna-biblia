@@ -1,4 +1,14 @@
-W tej wersji poprawiliśmy świąteczne czytania na karcie „Liturgia”. Na Boże Narodzenie są teraz teksty trzech Mszy, a w Wielką Sobotę można przeczytać Wigilię Paschalną. Nie trzeba czekać do świąt — wystarczy ustawić datę.
+Co nowego w słuchaniu
+
+1. Na karcie „Liturgia” wybierzcie np. sam psalm i naciśnijcie „Posłuchaj”. Lektor powinien od razu czytać wybrany tekst. Sprawdźcie pauzę, wznowienie i zatrzymanie. Na karcie „Czytaj Biblię” zróbcie to samo z wybranym rozdziałem. Dla porównania zwykłe „Czytaj” nadal ma otwierać tekst po cichu.
+
+2. W Ustawieniach pod głośnością wyłączcie „Odczytuj numery wersetów” i posłuchajcie numerowanego rozdziału, nie wstępu. Lektor ma pomijać numery przed wersetami, ale nie liczby, które są częścią zdania. Numery na ekranie zostają. Zamknijcie aplikację i otwórzcie ponownie: wybór powinien zostać. Włączcie przełącznik, jeśli wolicie słuchać z numerami.
+
+3. Jeśli macie kilka silników, wybierzcie głos w jednym, przejdźcie do drugiego i wróćcie. Powinien czekać Wasz poprzedni głos. Przesuwanie regulacji Eleven Labs nie powinno niczego generować.
+
+Przy zgłoszeniu podajcie kartę, wybrany tekst i silnik. Jeśli problem dotyczy VoiceOver, dopiszcie, na czym stał fokus i co usłyszeliście.
+
+Z wcześniejszej wersji: świąteczne czytania. Na Boże Narodzenie są teraz teksty trzech Mszy, a w Wielką Sobotę można przeczytać Wigilię Paschalną. Nie trzeba czekać do świąt — wystarczy ustawić datę.
 
 1. Boże Narodzenie — 25 grudnia 2026
 Na suwaku „Część liturgii” wybierzcie „Ewangelia”, a potem naciśnijcie „Czytaj”. Powinny pojawić się kolejno Ewangelie z Pasterki, z Mszy o świcie i z Mszy w dzień. Jeśli korzystacie z VoiceOver, sprawdźcie, czy przed każdym tekstem słyszycie nazwę właściwej Mszy. Przy Mszy w dzień są dwie wersje Ewangelii: dłuższa i krótsza. To nie pomyłka. Jeśli nie uda się pobrać dodatkowych czytań, Pasterka powinna zostać, a po tekście znajdziecie informację, czego brakuje.

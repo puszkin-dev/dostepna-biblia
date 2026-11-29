@@ -2,6 +2,26 @@ import XCTest
 @testable import DostepnaBiblia
 
 final class ReadingsTests: XCTestCase {
+    @MainActor func testSpoznioneSluchaniePoZmianieKartyLubWyboru() async {
+        final class Form: FormScreen {
+            var finished: (() -> Void)?
+            override func refresh() { finished?() }
+        }
+        for scenario in ["bez zmiany", "inna karta", "inny rozdział"] {
+            let form = Form()
+            let done = expectation(description: scenario)
+            form.finished = { done.fulfill() }
+            form.loadReading(.listen, message: "Pobieranie") {
+                Reading(name: "Rozdział", text: "Tekst")
+            }
+            // Odpowiedź pobrania przyjdzie dopiero po oddaniu głównego wątku.
+            if scenario == "inna karta" { form.viewWillDisappear(false) }
+            if scenario == "inny rozdział" { form.clearResult() }
+            await fulfillment(of: [done], timeout: 3)
+            XCTAssertEqual(form.reading?.name, scenario == "bez zmiany" ? "Rozdział" : nil)
+        }
+    }
+
     func testPlikTXT() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -124,6 +144,28 @@ final class ReadingsTests: XCTestCase {
         XCTAssertTrue(result.text.contains("MSZA W NOCY (PASTERKA)"))
         XCTAssertTrue(result.text.contains("Nie udało się pobrać: Msza o świcie."))
         XCTAssertTrue(result.text.contains("Źródło dodatkowych czytań (Msza w dzień)"))
+    }
+
+    func testTekstLektoraNieZmieniaRozdzialu() async throws {
+        let html = """
+        <p data-chapter="1"><span class="num">1</span> Było 40 dni.</p>
+        <p data-chapter="1"><span class="num">2</span> Również 12 osób.</p>
+        """
+        let reading = try await BibleService { _ in Data(html.utf8) }.chapter(Book.all[0], 1)
+        let spoken = reading.speechText(readVerseNumbers: false)
+        XCTAssertTrue(reading.text.contains("1 Było 40 dni."))
+        XCTAssertTrue(reading.text.contains("2 Również 12 osób."))
+        XCTAssertFalse(spoken.contains("1 Było") || spoken.contains("2 Również"))
+        XCTAssertTrue(spoken.contains("40 dni.") && spoken.contains("12 osób."))
+        XCTAssertEqual(reading.speechText(readVerseNumbers: true), reading.text)
+        XCTAssertEqual(reading.verses.map(\.number), [1, 2])
+        let saved = ElevenBookmark(id: UUID(), title: reading.name, parts: [spoken], voice: "głos", model: ElevenNetwork.model, chapter: reading)
+        let restored = try JSONDecoder().decode(ElevenBookmark.self, from: JSONEncoder().encode(saved))
+        XCTAssertEqual(restored.chapter, reading)
+        let older = #"{"id":"87F759C2-B46A-4CD6-B945-458A89EC0E9F","title":"Psalm","parts":["40 dni"],"voice":"głos","model":"eleven_v4"}"#
+        XCTAssertNil(try JSONDecoder().decode(ElevenBookmark.self, from: Data(older.utf8)).chapter)
+        let liturgy = Reading(name: "Psalm", text: "1 PSALM\n40 dni")
+        XCTAssertEqual(liturgy.speechText(readVerseNumbers: false), liturgy.text)
     }
 
     func testKatalog() {

@@ -55,6 +55,31 @@ final class SpeechTests: XCTestCase {
         }
     }
 
+    func testPamiecSilnikowINumeracja() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let p = SpeechPreferences(defaults)
+        XCTAssertTrue(p.readVerseNumbers)
+        p.readVerseNumbers = false
+        let voice = try XCTUnwrap(AVSpeechSynthesisVoice(language: "pl-PL"))
+        let group = VoiceGroup(name: "Pierwszy silnik", voices: [voice], labels: [voice.name])
+        let other = VoiceGroup(name: "Inny silnik", voices: [], labels: [])
+        p.voiceID = voice.identifier
+        p.rememberCurrentVoice(in: group)
+        p.restoreVoice(in: other, automatic: false)
+        XCTAssertNil(p.voiceID)
+        let afterRestart = SpeechPreferences(defaults)
+        XCTAssertFalse(afterRestart.readVerseNumbers)
+        afterRestart.restoreVoice(in: group, automatic: true)
+        XCTAssertEqual(p.voiceID, voice.identifier)
+        p.reset()
+        p.restoreVoice(in: group, automatic: true)
+        XCTAssertNil(p.voiceID)
+        XCTAssertTrue(p.readVerseNumbers)
+        XCTAssertEqual(ElevenText.clean("40 dni • zobacz https://example.org/tekst"), "40 dni zobacz")
+    }
+
     func testKatalogSilnikowIPolskichWariantow() throws {
         let all = AVSpeechSynthesisVoice.speechVoices()
         XCTAssertTrue(VoiceGroup.isPolish("PL_pl"))

@@ -68,6 +68,29 @@ final class VisualTests: XCTestCase {
         try app.performAccessibilityAudit(for: [.contrast, .dynamicType, .textClipped])
     }
 
+    func testNoweOpcjePrzyDuzymTekscie() throws {
+        app.terminate()
+        let previous = XCUIDevice.shared.appearance
+        defer { XCUIDevice.shared.appearance = previous }
+        XCUIDevice.shared.appearance = .dark
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL", "-silnikEleven", "NO"]
+        app.launch()
+        for tab in ["Liturgia", "Czytaj Biblię"] {
+            app.tabBars.buttons[tab].tap()
+            let listen = app.buttons["Posłuchaj"]
+            reveal(listen)
+            XCTAssertTrue(listen.isHittable)
+            XCTAssertGreaterThanOrEqual(listen.frame.height, 44)
+            capture("Duży tekst — " + tab)
+        }
+        app.tabBars.buttons["Ustawienia"].tap()
+        let numbers = app.switches["Odczytuj numery wersetów"]
+        reveal(numbers)
+        XCTAssertTrue(numbers.isHittable)
+        capture("Duży tekst — numery wersetów")
+        try app.performAccessibilityAudit(for: [.contrast, .dynamicType, .textClipped])
+    }
+
     func testEkranyFormularzy() throws {
         capture("01-liturgia")
         openSettings()

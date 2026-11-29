@@ -7,12 +7,18 @@ struct ReaderError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-struct Reading: Equatable {
+struct Reading: Equatable, Codable {
     let name: String
     let text: String
     var verses: [Verse] = []
 
-    struct Verse: Equatable {
+    var textWithoutVerseNumbers: String?
+
+    func speechText(readVerseNumbers: Bool) -> String {
+        readVerseNumbers ? text : (textWithoutVerseNumbers ?? text)
+    }
+
+    struct Verse: Equatable, Codable {
         let number: Int
         let offset: Int
     }
@@ -371,7 +377,9 @@ struct BibleService {
             position = NSMaxRange(match.range)
         }
         clean.append(marked.substring(from: position))
-        return Reading(name: title, text: clean as String, verses: verses)
+        let withoutNumbers = verses.isEmpty ? nil : markers.stringByReplacingMatches(
+            in: marked as String, range: NSRange(location: 0, length: marked.length), withTemplate: "")
+        return Reading(name: title, text: clean as String, verses: verses, textWithoutVerseNumbers: withoutNumbers)
     }
 
     func quote(_ category: String) async throws -> Reading {

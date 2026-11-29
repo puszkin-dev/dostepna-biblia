@@ -85,8 +85,9 @@ final class LiturgyScreen: FormScreen {
             self?.clearResult()
             self?.refresh()
         }
-        button("Czytaj") { [weak self] in self?.load(save: false) }
-        button("Zapisz do TXT") { [weak self] in self?.load(save: true) }
+        button("Czytaj") { [weak self] in self?.load(.read) }
+        button("Posłuchaj") { [weak self] in self?.load(.listen) }
+        button("Zapisz do TXT") { [weak self] in self?.load(.save) }
         reopen = button("Otwórz pobrany tekst") { [weak self] in self?.openReading() }
     }
 
@@ -105,18 +106,16 @@ final class LiturgyScreen: FormScreen {
         reopen.isHidden = reading == nil
     }
 
-    private func load(save: Bool) {
-        if save, let reading { export(reading); return }
-        let date = wheels.date
-        wheels.isUserInteractionEnabled = false
-        wheels.accessibilityElementsHidden = true
-        perform("Pobieranie czytań…") { [self] in
+    private func load(_ action: ReadingAction) {
+        let date = wheels.date, selectedPart = part
+        loadReading(action, message: "Pobieranie czytań…") { [self] in
+            wheels.isUserInteractionEnabled = false
+            wheels.accessibilityElementsHidden = true
             defer {
                 wheels.isUserInteractionEnabled = true
                 wheels.accessibilityElementsHidden = false
             }
-            let value = try await service.liturgy(date, part)
-            display(value, save: save)
+            return try await service.liturgy(date, selectedPart)
         }
     }
 }

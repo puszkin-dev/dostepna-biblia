@@ -40,10 +40,29 @@ struct SpeechPreferences {
         item.postUtteranceDelay = 0.16
         return item
     }
+    var readVerseNumbers: Bool {
+        get { defaults.object(forKey: "odczytujNumeryWersetow") as? Bool ?? true }
+        nonmutating set { defaults.set(newValue, forKey: "odczytujNumeryWersetow") }
+    }
     var voiceID: String? {
         get { defaults.string(forKey: "glosMowy") }
         nonmutating set { defaults.set(newValue, forKey: "glosMowy") }
     }
+    func rememberCurrentVoice(in group: VoiceGroup) {
+        var choices = defaults.dictionary(forKey: "glosySilnikow") as? [String: String] ?? [:]
+        choices[group.name] = voiceID
+        defaults.set(choices, forKey: "glosySilnikow")
+    }
+
+    func restoreVoice(in group: VoiceGroup, automatic: Bool) {
+        let choices = defaults.dictionary(forKey: "glosySilnikow") as? [String: String]
+        if let saved = choices?[group.name], group.voices.contains(where: { $0.identifier == saved }) {
+            voiceID = saved
+        } else {
+            voiceID = automatic ? nil : group.voices.first?.identifier
+        }
+    }
+
     var cloudSelected: Bool {
         get { defaults.bool(forKey: "silnikEleven") }
         nonmutating set { defaults.set(newValue, forKey: "silnikEleven") }
@@ -61,7 +80,7 @@ struct SpeechPreferences {
     }
     func reset() {
         cloudSelected = false
-        for key in ["tempoProcent", "glosnoscProcent", "tempoMowy", "glosnoscMowy", "glosMowy"] { defaults.removeObject(forKey: key) }
+        for key in ["glosySilnikow", "odczytujNumeryWersetow", "tempoProcent", "glosnoscProcent", "tempoMowy", "glosnoscMowy", "glosMowy"] { defaults.removeObject(forKey: key) }
     }
 }
 
@@ -166,14 +185,14 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate {
         text.components(separatedBy: "\n\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
     func start(_ text: String, title: String? = nil, settings: SpeechPreferences = SpeechPreferences(),
-               fromBeginning: Bool = false) throws -> String? {
+               fromBeginning: Bool = false, chapter: Reading? = nil) throws -> String? {
         leave()
         cloudError = nil
         if settings.cloudSelected {
-            try startCloud(text, title: title, settings: settings, fromBeginning: fromBeginning)
+            try startCloud(text, title: title, settings: settings, fromBeginning: fromBeginning, chapter: chapter)
             return nil
         }
-        let parts = Self.paragraphs(text)
+        let parts = Self.paragraphs(ElevenText.clean(text))
         guard !parts.isEmpty else { throw ReaderError("Brak tekstu do przeczytania.") }
         let identifier = settings.voiceID
         let groups = VoiceGroup.catalog(AVSpeechSynthesisVoice.speechVoices())
@@ -195,7 +214,7 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate {
         queue.forEach(synth.speak)
         return fallback ? "Poprzedni głos nie jest dostępny wśród polskich głosów. Teraz czyta \(voice.name)." : nil
     }
-    private func startCloud(_ text: String, title: String?, settings: SpeechPreferences, fromBeginning: Bool) throws {
+    private func startCloud(_ text: String, title: String?, settings: SpeechPreferences, fromBeginning: Bool, chapter: Reading?) throws {
         let parts = ElevenText.chunks(ElevenText.clean(text))
         guard !parts.isEmpty else { throw ReaderError("Brak tekstu do przeczytania.") }
         let saved = title != nil && !fromBeginning ? ElevenBookmark.load() : nil
@@ -208,7 +227,7 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate {
             seconds = cursor.seconds
         } else {
             guard let voice = settings.cloudVoice else { throw ReaderError("Najpierw zapisz klucz i wybierz głos Eleven Labs w Ustawieniach.") }
-            book = ElevenBookmark(id: UUID(), title: title ?? "Próbka", parts: parts, voice: voice, model: ElevenNetwork.model)
+            book = ElevenBookmark(id: UUID(), title: title ?? "Próbka", parts: parts, voice: voice, model: ElevenNetwork.model, chapter: chapter)
             index = 0
             seconds = 0
         }

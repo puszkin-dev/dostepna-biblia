@@ -12,7 +12,7 @@ final class BibleScreen: FormScreen {
     private let bookSlider = ChoiceSlider("Wybierz księgę")
     private let chapterSlider = ChoiceSlider("Wybierz rozdział")
     private var chapterTask: Task<Void, Never>?
-    private var read = UIButton(), save = UIButton(), retry = UIButton()
+    private var read = UIButton(), listen = UIButton(), save = UIButton(), retry = UIButton()
 
     override func configure() {
         addChoice(scopeSlider) { [weak self] i in
@@ -31,8 +31,9 @@ final class BibleScreen: FormScreen {
             self?.clearResult()
             self?.refresh()
         }
-        read = button("Czytaj") { [weak self] in self?.load(save: false) }
-        save = button("Zapisz do TXT") { [weak self] in self?.load(save: true) }
+        read = button("Czytaj") { [weak self] in self?.load(.read) }
+        listen = button("Posłuchaj") { [weak self] in self?.load(.listen) }
+        save = button("Zapisz do TXT") { [weak self] in self?.load(.save) }
         retry = button("Pobierz listę rozdziałów ponownie") { [weak self] in self?.loadChapters() }
     }
 
@@ -44,6 +45,7 @@ final class BibleScreen: FormScreen {
         scopeSlider.show(scopes, index: scope)
         bookSlider.show(books.map(\.name), index: selectedBook)
         chapterSlider.show(chapters.map { $0 == 0 ? "0 — Wstęp" : String($0) }, index: selectedChapter)
+        listen.isEnabled = !chapters.isEmpty
         read.isEnabled = !chapters.isEmpty
         save.isEnabled = !chapters.isEmpty
         retry.isHidden = !chapters.isEmpty || chapterTask != nil
@@ -78,12 +80,11 @@ final class BibleScreen: FormScreen {
         }
         retry.isHidden = true
     }
-    private func load(save: Bool) {
+    private func load(_ action: ReadingAction) {
         guard chapters.indices.contains(selectedChapter) else { return }
-        if save, let reading { export(reading); return }
-        perform("Pobieranie rozdziału…") { [self] in
-            let value = try await service.chapter(books[selectedBook], chapters[selectedChapter])
-            display(value, save: save)
+        let book = books[selectedBook], chapter = chapters[selectedChapter]
+        loadReading(action, message: "Pobieranie rozdziału…") { [self] in
+            try await service.chapter(book, chapter)
         }
     }
 }

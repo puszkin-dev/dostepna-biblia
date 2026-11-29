@@ -7,6 +7,8 @@ struct ElevenBookmark: Codable {
     let parts: [String]
     let voice: String
     let model: String
+    // Starsze zapisane sesje mają tylko tekst do syntezy, bez oryginalnego rozdziału.
+    var chapter: Reading? = nil
     struct Cursor: Codable {
         let id: UUID
         let index: Int

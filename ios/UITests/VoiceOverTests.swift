@@ -394,6 +394,114 @@ final class VoiceOverTests: XCTestCase {
         print("VoiceOver: \(choice); " + spokenTitles.map { String($0.prefix(80)) }.joined(separator: "; "))
     }
 
+    func testPosluchajBezOtwieraniaTekstu() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        // Nadpisanie tylko na czas tego uruchomienia: próba nie zamawia syntezy w chmurze.
+        app.launchArguments = ["-AppleLanguages", "(pl)", "-AppleLocale", "pl_PL", "-silnikEleven", "NO"]
+        let voice = XCUIDevice.shared.voiceOverService
+        let wasEnabled = voice.isEnabled
+        if wasEnabled { try voice.disable() }
+        defer {
+            if wasEnabled && !voice.isEnabled { try? voice.enable() }
+            if !wasEnabled && voice.isEnabled { try? voice.disable() }
+        }
+        app.launch()
+        for tab in ["Liturgia", "Czytaj Biblię"] {
+            app.tabBars.buttons[tab].tap()
+            if tab == "Liturgia" {
+                let wheels = app.pickerWheels.allElementsBoundByIndex
+                wheels[2].adjust(toPickerWheelValue: "2026")
+                wheels[0].adjust(toPickerWheelValue: "grudzień")
+                wheels[1].adjust(toPickerWheelValue: "25")
+                app.sliders["Część liturgii"].adjust(toNormalizedSliderPosition: 1)
+            }
+            let listen = app.buttons["Posłuchaj"]
+            let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: listen)
+            XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 25), .completed)
+            let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            image.name = "Posłuchaj — " + tab
+            image.lifetime = .keepAlways
+            add(image)
+            try voice.enable()
+            let center = CGVector(dx: 0.5, dy: 0.5)
+            listen.coordinate(withNormalizedOffset: center).tap()
+            let label = try voice.currentSpeech().utterance
+            XCTAssertTrue(label.contains("Posłuchaj") && label.localizedCaseInsensitiveContains("przycisk"), label)
+            app.coordinate(withNormalizedOffset: center).doubleTap()
+            let pause = app.buttons["Wstrzymaj czytanie"]
+            XCTAssertTrue(pause.waitForExistence(timeout: 40))
+            let text = try XCTUnwrap(app.textViews["tekstWyniku"].value as? String)
+            XCTAssertTrue(text.contains(tab == "Liturgia" ? "MSZA W NOCY" : "Rodzaju"))
+            let transportFocus = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                let speech = (try? voice.currentSpeech().utterance) ?? ""
+                return speech.contains("Zatrzymaj czytanie") || speech.contains("Wstrzymaj czytanie")
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [transportFocus], timeout: 6), .completed)
+            let focus = try voice.currentSpeech().utterance
+            print("\(tab): \(label); po otwarciu: \(focus.prefix(100))")
+            try voice.disable()
+            pause.tap()
+            app.buttons["Wznów czytanie"].tap()
+            XCTAssertTrue(pause.waitForExistence(timeout: 5))
+            app.navigationBars.buttons.firstMatch.tap()
+            if tab == "Liturgia" {
+                app.sliders["Część liturgii"].adjust(toNormalizedSliderPosition: 0.6)
+            }
+            app.buttons["Czytaj"].tap()
+            XCTAssertTrue(app.buttons["Czytaj na głos"].waitForExistence(timeout: 40))
+            XCTAssertFalse(pause.exists)
+            if tab == "Liturgia" {
+                let psalm = try XCTUnwrap(app.textViews["tekstWyniku"].value as? String)
+                XCTAssertTrue(psalm.contains("PSALM") && !psalm.contains("EWANGELIA"))
+            }
+            app.navigationBars.buttons.firstMatch.tap()
+            listen.tap()
+            XCTAssertTrue(pause.waitForExistence(timeout: 7))
+            app.buttons["Zatrzymaj czytanie"].tap()
+            XCTAssertTrue(app.buttons["Czytaj na głos"].exists)
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+    }
+
+    func testNumeryWersetowGlosIPamiec() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(pl)", "-AppleLocale", "pl_PL", "-silnikEleven", "NO"]
+        let voice = XCUIDevice.shared.voiceOverService
+        let wasEnabled = voice.isEnabled
+        if wasEnabled { try voice.disable() }
+        defer {
+            if wasEnabled && !voice.isEnabled { try? voice.enable() }
+            if !wasEnabled && voice.isEnabled { try? voice.disable() }
+        }
+        let numbers = app.switches["Odczytuj numery wersetów"]
+        func openSettings() {
+            app.launch()
+            app.tabBars.buttons["Ustawienia"].tap()
+            for _ in 0..<6 where !numbers.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        }
+        openSettings()
+        let original = try XCTUnwrap(numbers.value as? String)
+        defer {
+            if voice.isEnabled { try? voice.disable() }
+            if numbers.exists && numbers.value as? String != original { numbers.tap() }
+        }
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        try voice.enable()
+        numbers.coordinate(withNormalizedOffset: center).tap()
+        let speech = try voice.currentSpeech().utterance
+        print("Numery wersetów: " + speech)
+        XCTAssertTrue(speech.contains("Odczytuj numery wersetów"), speech)
+        app.coordinate(withNormalizedOffset: center).doubleTap()
+        let changed = try XCTUnwrap(numbers.value as? String)
+        XCTAssertNotEqual(changed, original)
+        try voice.disable()
+        app.terminate()
+        openSettings()
+        XCTAssertEqual(numbers.value as? String, changed)
+    }
+
     func testGestyDatyICzytanieZPowrotem() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

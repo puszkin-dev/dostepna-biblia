@@ -11,6 +11,7 @@ final class SettingsScreen: FormScreen {
     private var continueBook = UIButton()
     private var checking: Task<Void, Never>?
     private let voice = VoiceChoiceSlider()
+    private let verseNumbers = UISwitch()
     private let rate = ChoiceSlider("Szybkość mowy")
     private let volume = ChoiceSlider("Głośność")
     private var groups: [VoiceGroup] = []
@@ -31,11 +32,14 @@ final class SettingsScreen: FormScreen {
             apiKey.text = nil
             apiKey.resignFirstResponder()
             SpeechReader.shared.leave()
+            if groups.indices.contains(selectedGroup) {
+                preferences.rememberCurrentVoice(in: groups[selectedGroup])
+            }
             selectedGroup = index
             preferences.cloudSelected = index == max(1, groups.count)
             notice.text = nil
             if groups.indices.contains(index) {
-                preferences.voiceID = index == automaticGroup ? nil : groups[index].voices.first?.identifier
+                preferences.restoreVoice(in: groups[index], automatic: index == automaticGroup)
             }
             UIView.performWithoutAnimation {
                 self.updateEngineOptions()
@@ -64,6 +68,22 @@ final class SettingsScreen: FormScreen {
             self?.preferences.volume = SpeechPreferences.percentages[index]
             SpeechReader.shared.leave()
         }
+        let numberLabel = UILabel()
+        numberLabel.text = "Odczytuj numery wersetów"
+        numberLabel.numberOfLines = 0
+        numberLabel.font = .preferredFont(forTextStyle: .body)
+        numberLabel.adjustsFontForContentSizeCategory = true
+        numberLabel.isAccessibilityElement = false
+        verseNumbers.accessibilityLabel = numberLabel.text
+        verseNumbers.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            preferences.readVerseNumbers = verseNumbers.isOn
+        }, for: .valueChanged)
+        let numberRow = UIStackView(arrangedSubviews: [numberLabel, verseNumbers])
+        numberRow.alignment = .center
+        numberRow.spacing = 12
+        numberRow.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
+        choices.addArrangedSubview(numberRow)
         configureCloud()
         notice.numberOfLines = 0
         notice.font = .preferredFont(forTextStyle: .body)
@@ -78,11 +98,11 @@ final class SettingsScreen: FormScreen {
             preferences.reset()
             notice.text = nil
             refresh()
-            UIAccessibility.post(notification: .announcement, argument: "Przywrócono domyślny głos, szybkość i głośność.")
+            UIAccessibility.post(notification: .announcement, argument: "Przywrócono domyślne ustawienia mowy.")
         }
         continueBook = button("Wznów ostatnie czytanie Eleven Labs") { [weak self] in
             guard let self, let (book, _) = ElevenBookmark.load() else { return }
-            let saved = Reading(name: book.title, text: book.parts.joined(separator: "\n\n"))
+            let saved = book.chapter ?? Reading(name: book.title, text: book.parts.joined(separator: "\n\n"))
             let reader = TextScreen(reading: saved)
             reader.onSave = { [weak self] in self?.export(saved) }
             reader.resumeOnOpen = true
@@ -141,6 +161,7 @@ final class SettingsScreen: FormScreen {
         selectedGroup = cloud ? localNames.count : current ?? automaticGroup
         group.show(localNames + ["Eleven Labs — naturalne głosy neuronowe"], index: selectedGroup)
         updateEngineOptions()
+        verseNumbers.isOn = preferences.readVerseNumbers
         let percentages = SpeechPreferences.percentages
         let labels = percentages.map { "\($0) procent" }
         rate.show(labels, index: preferences.speed / SpeechPreferences.step)
