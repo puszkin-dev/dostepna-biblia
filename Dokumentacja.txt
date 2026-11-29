@@ -1,5 +1,5 @@
 ﻿Dostępna Biblia
-Wersja 1.1.4
+Wersja 1.1.5
 Dokumentacja użytkownika i kompilacji
 
 1. Do czego służy program
@@ -137,7 +137,19 @@ Wyszukiwanie wymaga internetu.
 - Błąd zapisu. Wybierz inny folder, na przykład „Dokumenty”, albo inną
   nazwę pliku, jeśli plik jest otwarty w innym programie.
 
-8. Kod źródłowy i kompilacja
+8. Czytanie na głos
+
+Po pobraniu tekstu użyj opcji „Słuchaj”. Podczas odtwarzania możesz
+wstrzymać głos, wznowić go lub zatrzymać. Na karcie „Ustawienia”
+wybierzesz silnik, głos i szybkość czytania.
+
+Core Voice i SAPI 5 korzystają z głosów dostępnych w Windows.
+SAPI 4 pojawia się, jeśli system udostępnia zgodne głosy.
+ElevenLabs jest opcjonalną usługą internetową. Wymaga własnego
+klucza API, a tekst przeznaczony do odczytu jest przekazywany usłudze.
+Pobrany tekst możesz również czytać za pomocą NVDA.
+
+9. Kod źródłowy i kompilacja
 
 Program napisano w C# z użyciem Windows Forms na .NET Framework 4.8.
 Kod aplikacji jest w pliku DostepnaBiblia.cs, a ustawienia uruchamiania
@@ -149,6 +161,13 @@ lub rozpakuj archiwum kodu źródłowego. Otwórz PowerShell w folderze
 zawierającym DostepnaBiblia.cs i Kompiluj.ps1, a następnie uruchom:
 
     .\Kompiluj.ps1
+
+Do budowania potrzebne są metadane Windows SDK. Skrypt znajduje je
+w zainstalowanym SDK. Możesz też przekazać ścieżkę jawnie:
+
+    .\Kompiluj.ps1 -WindowsWinmd 'C:\ścieżka\do\UnionMetadata\Windows.winmd'
+
+Windows SDK jest zależnością kompilacji.
 
 Skrypt tworzy gotowy do spakowania folder wydanie\net48
 z plikiem EXE, jego konfiguracją i dokumentacją.

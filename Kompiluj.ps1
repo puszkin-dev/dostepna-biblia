@@ -1,5 +1,6 @@
 ﻿param(
     [string]$Wyjscie,
+    [string]$WindowsWinmd,
     [switch]$Spakuj
 )
 
@@ -8,6 +9,27 @@ $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $compiler)) {
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
 }
+if (-not $WindowsWinmd) {
+    $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\UnionMetadata'
+    $sdk = Get-ChildItem -LiteralPath $kits -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' -and (Test-Path (Join-Path $_.FullName 'Windows.winmd')) } |
+        Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+    if ($sdk) { $WindowsWinmd = Join-Path $sdk.FullName 'Windows.winmd' }
+}
+if (-not $WindowsWinmd -or -not (Test-Path -LiteralPath $WindowsWinmd -PathType Leaf)) {
+    throw 'Do kompilacji potrzebny jest Windows SDK lub parametr -WindowsWinmd wskazujący plik UnionMetadata\Windows.winmd.'
+}
+$WindowsWinmd = (Resolve-Path -LiteralPath $WindowsWinmd).Path
+$framework = Split-Path -Parent $compiler
+$references = @(
+    'System.Net.Http.dll', 'System.Web.Extensions.dll', 'System.Drawing.dll',
+    'System.Windows.Forms.dll', 'System.Security.dll'
+)
+$references += 'WPF\System.Speech.dll', 'WPF\PresentationCore.dll', 'WPF\WindowsBase.dll',
+    'System.Runtime.WindowsRuntime.dll', 'System.Runtime.dll' | ForEach-Object { Join-Path $framework $_ }
+$references += $WindowsWinmd
+$references = $references | ForEach-Object { "/r:$_" }
+
 if (-not $Wyjscie) {
     $Wyjscie = Join-Path $PSScriptRoot 'wydanie\net48'
 }
@@ -15,7 +37,7 @@ if (-not $Wyjscie) {
 New-Item -ItemType Directory -Path $Wyjscie -Force | Out-Null
 $source = Join-Path $PSScriptRoot 'DostepnaBiblia.cs'
 $exe = Join-Path $Wyjscie 'Dostępna Biblia.exe'
-& $compiler /nologo /target:winexe /optimize+ /codepage:65001 "/out:$exe" /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll $source
+& $compiler /nologo /target:winexe /optimize+ /codepage:65001 "/out:$exe" $references $source
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'App.config') -Destination "$exe.config" -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Dokumentacja.txt') -Destination $Wyjscie
