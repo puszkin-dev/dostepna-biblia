@@ -1,5 +1,5 @@
 ﻿Dostępna Biblia
-Wersja 1.1.5.1
+Wersja 1.1.5.2
 Dokumentacja użytkownika i kompilacji
 
 1. Do czego służy program
