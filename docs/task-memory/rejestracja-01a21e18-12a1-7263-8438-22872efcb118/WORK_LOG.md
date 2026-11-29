@@ -41,3 +41,5 @@ Babcia-3.xcresult: 22 testy logiki i 2 interfejsu. Babcia-4.xcresult: po ostatni
 28.11.2026 — R-033. Przejrzano PR nr 1 (086151b, main acf8194), przeniesiono na iOS logikę świąt i obsługę dodatkowego lekcjonarza. Źródła i gesty zweryfikowano na iPhonie: Swieta-d.xcresult i Swieta-e.xcresult. Release 1.0 (2) podpisany, zainstalowany i uruchomiony; bez wysyłki. Dokumentacja i plik dla testerów uwzględniają nowe przypadki.
 
 29.11.2026 — R-034. Windows 1.1.4–1.1.5.2, siedem commitów acf8194..5b32473. Pełna mapa decyzji w ios/Mapa-funkcji.md. Na iPhonie 17 Pro zaliczono 15 prób tekstu i danych (Dach-5), 7 prób mowy (Dach-6) oraz trzy różne próby UI (Dach-4/5/6). Powtórzony audyt największej czcionki także na symulatorze SE (Dach-se-2). Podpisany Release 1.0 (3) zainstalowano i uruchomiono. Bez podniesienia numeru i bez dystrybucji.
+
+Właściciel ręcznie podniósł na Macu wspólny licznik z 3 do 4. Bieżąca wersja: 1.0 (4). Xcode potwierdził identyczne wartości w Debug i Release dla aplikacji i obu targetów testowych. Bez zmiany kodu aplikacji, instalacji, archiwizacji ani wysyłki do Apple w ramach synchronizacji. Wyniki prób R-034 dotyczą buildu 3.
