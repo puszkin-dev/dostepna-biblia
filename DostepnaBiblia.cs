@@ -19,9 +19,9 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: AssemblyVersion("1.1.5.0")]
-[assembly: AssemblyFileVersion("1.1.5.0")]
-[assembly: AssemblyInformationalVersion("1.1.5")]
+[assembly: AssemblyVersion("1.1.5.1")]
+[assembly: AssemblyFileVersion("1.1.5.1")]
+[assembly: AssemblyInformationalVersion("1.1.5.1")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 internal static class Liturgia
@@ -396,6 +396,7 @@ internal static class Liturgia
         public int Sapi4VoiceIndex { get; set; }
         public string Sapi4VoiceName { get; set; }
         public int RatePercent { get; set; }
+        public int VolumePercent { get; set; }
         public bool ReadVerseNumbers { get; set; }
         public string ProtectedApiKey { get; set; }
         public string ElevenVoiceId { get; set; }
@@ -405,6 +406,7 @@ internal static class Liturgia
         {
             Engine = "core";
             RatePercent = 100;
+            VolumePercent = 100;
             ReadVerseNumbers = true;
         }
     }
@@ -422,6 +424,7 @@ internal static class Liturgia
         {
             data = Load();
             data.RatePercent = Math.Max(50, Math.Min(200, data.RatePercent));
+            data.VolumePercent = Math.Max(0, Math.Min(100, data.VolumePercent));
             if (data.Engine == "windows")
                 data.Engine = "sapi5";
             if (data.Engine != "core" && data.Engine != "sapi4" &&
@@ -470,6 +473,12 @@ internal static class Liturgia
         {
             get { return data.RatePercent; }
             set { data.RatePercent = Math.Max(50, Math.Min(200, value)); Save(); }
+        }
+
+        internal int VolumePercent
+        {
+            get { return data.VolumePercent; }
+            set { data.VolumePercent = Math.Max(0, Math.Min(100, value)); Save(); }
         }
 
         internal bool ReadVerseNumbers
@@ -647,6 +656,12 @@ internal static class Liturgia
             }
         }
 
+        internal static void SetVolume(object voice, int percent)
+        {
+            try { Set(voice, "Volume", Math.Max(0, Math.Min(100, percent))); }
+            catch (Exception) { }
+        }
+
         internal static void Speak(object voice, string text) { Call(voice, "Speak", text); }
         internal static void Stop(object voice) { Call(voice, "AudioReset"); }
         internal static void Pause(object voice) { Call(voice, "AudioPause"); }
@@ -811,7 +826,7 @@ internal static class Liturgia
         {
             var request = new HttpRequestMessage(method, address);
             request.Headers.TryAddWithoutValidation("xi-api-key", apiKey);
-            request.Headers.TryAddWithoutValidation("User-Agent", "Dostepna Biblia Windows/1.1.5");
+            request.Headers.TryAddWithoutValidation("User-Agent", "Dostepna Biblia Windows/1.1.5.1");
             return request;
         }
 
@@ -961,6 +976,7 @@ internal static class Liturgia
                 }
                 speech.Rate = Math.Max(-10, Math.Min(10,
                     (int)Math.Round((settings.RatePercent - 100) / 10.0)));
+                speech.Volume = settings.VolumePercent;
                 speech.SetOutputToDefaultAudioDevice();
                 int currentGeneration = generation;
                 speech.SpeakCompleted += delegate(object sender, SpeakCompletedEventArgs args) {
@@ -1064,6 +1080,7 @@ internal static class Liturgia
                         return;
                     mediaReady = true;
                     player.SpeedRatio = settings.RatePercent / 100.0;
+                    player.Volume = settings.VolumePercent / 100.0;
                     if (pauseWhenReady)
                         SetState(SpeechPlaybackState.Paused);
                     else
@@ -1095,6 +1112,7 @@ internal static class Liturgia
                 sapi4 = Sapi4.Create();
                 Sapi4.Select(sapi4, settings.Sapi4VoiceIndex);
                 Sapi4.SetRate(sapi4, settings.RatePercent);
+                Sapi4.SetVolume(sapi4, settings.VolumePercent);
                 Sapi4.Speak(sapi4, text);
                 SetState(SpeechPlaybackState.Playing);
                 sapi4Timer = new System.Windows.Forms.Timer { Interval = 300 };
@@ -1303,6 +1321,7 @@ internal static class Liturgia
                         return;
                     mediaReady = true;
                     player.SpeedRatio = 1.0;
+                    player.Volume = 1.0;
                     if (pauseWhenReady)
                         SetState(SpeechPlaybackState.Paused);
                     else
@@ -1840,9 +1859,14 @@ internal static class Liturgia
         private readonly ComboBox systemVoice = SelectionList("Głos systemowy");
         private readonly TrackBar rate = new TrackBar {
             AccessibleName = "Prędkość mowy", Minimum = 50, Maximum = 200, Value = 100,
-            TickFrequency = 10, SmallChange = 5, LargeChange = 10, Width = 260
+            TickFrequency = 10, SmallChange = 1, LargeChange = 10, Width = 260
         };
         private readonly Label rateValue = new Label { AutoSize = true };
+        private readonly TrackBar volume = new TrackBar {
+            AccessibleName = "Głośność", Minimum = 0, Maximum = 100, Value = 100,
+            TickFrequency = 10, SmallChange = 1, LargeChange = 10, Width = 260
+        };
+        private readonly Label volumeValue = new Label { AutoSize = true };
         private readonly CheckBox readVerseNumbers = new CheckBox {
             Text = "Odczytuj numery wersetów", AutoSize = true
         };
@@ -1864,6 +1888,7 @@ internal static class Liturgia
         };
         private readonly Control systemVoiceField;
         private readonly Control rateField;
+        private readonly Control volumeField;
         private readonly Control elevenVoiceField;
         private readonly FlowLayoutPanel elevenControls;
         private readonly List<SpeechVoice> coreVoices = new List<SpeechVoice>();
@@ -1889,6 +1914,9 @@ internal static class Liturgia
             rateField = AddField(content, "&Prędkość mowy", rate, 260);
             rateValue.Margin = new Padding(0, 0, 0, 8);
             content.Controls.Add(rateValue);
+            volumeField = AddField(content, "&Głośność", volume, 260);
+            volumeValue.Margin = new Padding(0, 0, 0, 8);
+            content.Controls.Add(volumeValue);
             readVerseNumbers.Margin = new Padding(0, 4, 0, 12);
             content.Controls.Add(readVerseNumbers);
 
@@ -1914,11 +1942,14 @@ internal static class Liturgia
             LoadSpeechEngines();
             rate.Value = settings.RatePercent;
             UpdateRateDescription();
+            volume.Value = settings.VolumePercent;
+            UpdateVolumeDescription();
             readVerseNumbers.Checked = settings.ReadVerseNumbers;
 
             engine.SelectedIndexChanged += EngineChanged;
             systemVoice.SelectedIndexChanged += SystemVoiceChanged;
             rate.ValueChanged += RateChanged;
+            volume.ValueChanged += VolumeChanged;
             readVerseNumbers.CheckedChanged += ReadVerseNumbersChanged;
             elevenVoice.SelectedIndexChanged += ElevenVoiceChanged;
             saveApiKey.Click += delegate { CheckAndSaveApiKey(); };
@@ -2102,6 +2133,23 @@ internal static class Liturgia
             rate.AccessibleDescription = value;
         }
 
+        private void VolumeChanged(object sender, EventArgs args)
+        {
+            UpdateVolumeDescription();
+            if (filling)
+                return;
+            speech.Stop();
+            try { settings.VolumePercent = volume.Value; }
+            catch (Exception error) { ShowSettingsError("Nie udało się zapisać głośności. " + error.Message); }
+        }
+
+        private void UpdateVolumeDescription()
+        {
+            string value = volume.Value.ToString(CultureInfo.InvariantCulture) + "%";
+            volumeValue.Text = "Wybrana głośność: " + value;
+            volume.AccessibleDescription = value;
+        }
+
         private void ReadVerseNumbersChanged(object sender, EventArgs args)
         {
             try { settings.ReadVerseNumbers = readVerseNumbers.Checked; }
@@ -2250,6 +2298,8 @@ internal static class Liturgia
             systemVoiceField.Visible = !eleven;
             rateField.Visible = !eleven;
             rateValue.Visible = !eleven;
+            volumeField.Visible = !eleven;
+            volumeValue.Visible = !eleven;
             elevenControls.Visible = eleven;
             elevenVoiceField.Visible = eleven && settings.GetApiKey() != null;
         }

@@ -1,5 +1,5 @@
 ﻿Dostępna Biblia
-Wersja 1.1.5
+Wersja 1.1.5.1
 Dokumentacja użytkownika i kompilacji
 
 1. Do czego służy program
@@ -141,7 +141,7 @@ Wyszukiwanie wymaga internetu.
 
 Po pobraniu tekstu użyj opcji „Słuchaj”. Podczas odtwarzania możesz
 wstrzymać głos, wznowić go lub zatrzymać. Na karcie „Ustawienia”
-wybierzesz silnik, głos i szybkość czytania.
+wybierzesz silnik, głos, szybkość czytania i głośność.
 
 Core Voice i SAPI 5 korzystają z głosów dostępnych w Windows.
 SAPI 4 pojawia się, jeśli system udostępnia zgodne głosy.
