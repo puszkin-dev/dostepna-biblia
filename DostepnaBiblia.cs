@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
+using System.Linq;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -393,7 +394,7 @@ internal static class Liturgia
         public string SystemVoice { get; set; }
         public string CoreVoiceId { get; set; }
         public string CoreVoiceName { get; set; }
-        public int Sapi4VoiceIndex { get; set; }
+        public string Sapi4VoiceId { get; set; }
         public string Sapi4VoiceName { get; set; }
         public int RatePercent { get; set; }
         public int VolumePercent { get; set; }
@@ -452,7 +453,7 @@ internal static class Liturgia
 
         internal string CoreVoiceId { get { return data.CoreVoiceId; } }
         internal string CoreVoiceName { get { return data.CoreVoiceName; } }
-        internal int Sapi4VoiceIndex { get { return data.Sapi4VoiceIndex; } }
+        internal string Sapi4VoiceId { get { return data.Sapi4VoiceId; } }
         internal string Sapi4VoiceName { get { return data.Sapi4VoiceName; } }
 
         internal void SetCoreVoice(SpeechVoice voice)
@@ -464,9 +465,16 @@ internal static class Liturgia
 
         internal void SetSapi4Voice(SpeechVoice voice)
         {
-            data.Sapi4VoiceIndex = voice == null ? 0 : voice.Index;
+            data.Sapi4VoiceId = voice == null ? null : voice.Id;
             data.Sapi4VoiceName = voice == null ? null : voice.Name;
             Save();
+        }
+
+        internal bool MatchesSapi4Voice(SpeechVoice voice)
+        {
+            return !string.IsNullOrEmpty(Sapi4VoiceId)
+                ? string.Equals(voice.Id, Sapi4VoiceId, StringComparison.Ordinal)
+                : string.Equals(voice.Name, Sapi4VoiceName, StringComparison.OrdinalIgnoreCase);
         }
 
         internal int RatePercent
@@ -609,13 +617,7 @@ internal static class Liturgia
             try
             {
                 voice = Create();
-                int count = Convert.ToInt32(Get(voice, "CountEngines"), CultureInfo.InvariantCulture);
-                for (int index = 1; index <= count; index++)
-                {
-                    string name = Convert.ToString(Call(voice, "ModeName", index), CultureInfo.CurrentCulture);
-                    if (!string.IsNullOrWhiteSpace(name))
-                        voices.Add(new SpeechVoice(index.ToString(CultureInfo.InvariantCulture), name.Trim(), index));
-                }
+                voices.AddRange(Enumerate(voice));
             }
             catch (Exception)
             {
@@ -636,9 +638,36 @@ internal static class Liturgia
             return Activator.CreateInstance(type);
         }
 
-        internal static void Select(object voice, int index)
+        private static IEnumerable<SpeechVoice> Enumerate(object voice)
         {
-            Call(voice, "Select", index);
+            int count = Convert.ToInt32(Get(voice, "CountEngines"), CultureInfo.InvariantCulture);
+            for (int index = 1; index <= count; index++)
+            {
+                string name = Convert.ToString(Call(voice, "ModeName", index), CultureInfo.CurrentCulture);
+                Guid mode;
+                if (!string.IsNullOrWhiteSpace(name) && TryGetModeId(voice, index, out mode))
+                    yield return new SpeechVoice(mode.ToString("D"), name.Trim(), index);
+            }
+        }
+
+        private static bool TryGetModeId(object voice, int index, out Guid mode)
+        {
+            return Guid.TryParse(Convert.ToString(Call(voice, "ModeID", index), CultureInfo.InvariantCulture), out mode);
+        }
+
+        internal static void Select(object voice, SpeechSettings settings)
+        {
+            // DirectSS can reset the selected mode when Speak first initializes the control.
+            Set(voice, "Initialized", 1);
+            SpeechVoice selected = Enumerate(voice).FirstOrDefault(settings.MatchesSapi4Voice);
+            if (selected == null)
+                throw new InvalidOperationException("Wybrany głos SAPI 4 jest niedostępny. Wybierz głos w ustawieniach.");
+
+            Call(voice, "Select", selected.Index);
+            int currentIndex = Convert.ToInt32(Get(voice, "CurrentMode"), CultureInfo.InvariantCulture);
+            Guid activeMode;
+            if (!TryGetModeId(voice, currentIndex, out activeMode) || activeMode.ToString("D") != selected.Id)
+                throw new InvalidOperationException("SAPI 4 nie przełączyło się na głos „" + selected.Name + "”.");
         }
 
         internal static void SetRate(object voice, int percent)
@@ -1110,7 +1139,7 @@ internal static class Liturgia
             try
             {
                 sapi4 = Sapi4.Create();
-                Sapi4.Select(sapi4, settings.Sapi4VoiceIndex);
+                Sapi4.Select(sapi4, settings);
                 Sapi4.SetRate(sapi4, settings.RatePercent);
                 Sapi4.SetVolume(sapi4, settings.VolumePercent);
                 Sapi4.Speak(sapi4, text);
@@ -1122,6 +1151,10 @@ internal static class Liturgia
                         StopInternal();
                 };
                 sapi4Timer.Start();
+            }
+            catch (InvalidOperationException error)
+            {
+                Fail(error.Message);
             }
             catch (Exception)
             {
@@ -2059,19 +2092,21 @@ internal static class Liturgia
             {
                 SpeechVoice voice = available[index];
                 if ((SelectedEngine == "core" && voice.Id == settings.CoreVoiceId) ||
-                    (SelectedEngine == "sapi4" && voice.Index == settings.Sapi4VoiceIndex &&
-                        voice.Name == settings.Sapi4VoiceName) ||
+                    (SelectedEngine == "sapi4" && settings.MatchesSapi4Voice(voice)) ||
                     (SelectedEngine == "sapi5" && voice.Name == settings.SystemVoice))
                 {
                     selected = index;
                     break;
                 }
             }
+            bool savedSapi4 = SelectedEngine == "sapi4" &&
+                (!string.IsNullOrEmpty(settings.Sapi4VoiceId) || !string.IsNullOrEmpty(settings.Sapi4VoiceName));
             systemVoice.SelectedIndex = selected >= 0 ? selected :
-                (available.Count == 0 ? -1 : 0);
+                (available.Count == 0 || savedSapi4 ? -1 : 0);
             systemVoice.EndUpdate();
             filling = previous;
-            if (systemVoice.SelectedItem != null && selected < 0)
+            if (systemVoice.SelectedItem != null &&
+                (selected < 0 || (SelectedEngine == "sapi4" && string.IsNullOrEmpty(settings.Sapi4VoiceId))))
                 SaveSelectedSystemVoice((SpeechVoice)systemVoice.SelectedItem);
         }
 
@@ -2287,7 +2322,7 @@ internal static class Liturgia
         {
             bool active = speech.ActiveOwner == this && speech.State != SpeechPlaybackState.Idle;
             sample.Text = active ? "Zatrzymaj próbkę" : "Posłuchaj próbki";
-            sample.Enabled = active || (settings.Engine != "elevenlabs" ? systemVoice.Items.Count > 0 :
+            sample.Enabled = active || (settings.Engine != "elevenlabs" ? systemVoice.SelectedItem != null :
                 settings.GetApiKey() != null && !string.IsNullOrWhiteSpace(settings.ElevenVoiceId) &&
                 voiceCancellation == null);
         }
