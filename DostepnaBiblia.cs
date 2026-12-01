@@ -20,9 +20,9 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: AssemblyVersion("1.1.5.2")]
-[assembly: AssemblyFileVersion("1.1.5.2")]
-[assembly: AssemblyInformationalVersion("1.1.5.2")]
+[assembly: AssemblyVersion("1.1.5.3")]
+[assembly: AssemblyFileVersion("1.1.5.3")]
+[assembly: AssemblyInformationalVersion("1.1.5.3")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 internal static class Liturgia
@@ -855,7 +855,7 @@ internal static class Liturgia
         {
             var request = new HttpRequestMessage(method, address);
             request.Headers.TryAddWithoutValidation("xi-api-key", apiKey);
-            request.Headers.TryAddWithoutValidation("User-Agent", "Dostepna Biblia Windows/1.1.5.2");
+            request.Headers.TryAddWithoutValidation("User-Agent", "Dostepna Biblia Windows/1.1.5.3");
             return request;
         }
 
