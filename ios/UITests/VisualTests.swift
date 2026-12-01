@@ -91,6 +91,45 @@ final class VisualTests: XCTestCase {
         try app.performAccessibilityAudit(for: [.contrast, .dynamicType, .textClipped])
     }
 
+    func testWynikiPrzyDuzymTekscie() throws {
+        let previous = XCUIDevice.shared.appearance
+        defer { XCUIDevice.shared.appearance = previous }
+        app.terminate()
+        XCUIDevice.shared.appearance = .dark
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        app.tabBars.buttons["Wyszukaj"].tap()
+        let field = app.textFields["Słowa kluczowe"]
+        field.tap()
+        field.typeText("judasz\n")
+        let read = app.buttons["wynik-1-czytaj"]
+        let listen = app.buttons["wynik-1-sluchaj"]
+        XCTAssertTrue(read.waitForExistence(timeout: 35), app.debugDescription)
+        // Pokaż obie akcje w obszarze między paskami, nie urywaj zrzutu w połowie przycisku.
+        let screen = app.windows.firstMatch
+        let top = app.navigationBars.firstMatch.frame.maxY
+        let bottom = app.tabBars.firstMatch.frame.minY
+        let center = (top + bottom) / 2
+        for _ in 0..<8 {
+            let distance = (read.frame.minY + listen.frame.maxY) / 2 - center
+            if abs(distance) < 30 { break }
+            let delta = max(-0.3, min(0.3, distance / screen.frame.height))
+            let start = screen.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.55))
+            let end = screen.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.55 - delta))
+            start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertGreaterThanOrEqual(read.frame.minY, top)
+        XCTAssertLessThanOrEqual(listen.frame.maxY, bottom)
+        XCTAssertGreaterThanOrEqual(listen.frame.minY, read.frame.maxY)
+        XCTAssertGreaterThanOrEqual(read.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(listen.frame.height, 44)
+        capture("Duży tekst — akcje trafienia")
+        try app.performAccessibilityAudit(for: [.contrast, .dynamicType, .textClipped]) { issue in
+            print("Wyniki przy dużym tekście: \(issue.compactDescription); \(issue.element?.debugDescription ?? "brak elementu")")
+            return false
+        }
+    }
+
     func testEkranyFormularzy() throws {
         capture("01-liturgia")
         openSettings()

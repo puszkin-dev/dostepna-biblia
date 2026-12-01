@@ -80,8 +80,44 @@ enum Part: String, CaseIterable {
     case psalm = "Psalm", acclamation = "Aklamacja", gospel = "Ewangelia"
 }
 
+struct SearchHit: Equatable {
+    struct Chapter: Hashable {
+        let book: Book
+        let number: Int
+
+        init?(href: String, base: URL) {
+            guard let url = URL(string: href, relativeTo: base)?.absoluteURL,
+                  url.scheme == "https", url.host == "twojabiblia.pl",
+                  url.user == nil, url.password == nil, url.port == nil else { return nil }
+            let parts = url.path.split(separator: "/")
+            guard parts.count == 3, parts[0] == "czytaj",
+                  let book = Book.all.first(where: { $0.code == parts[1] }),
+                  parts[2].allSatisfy({ $0.isASCII && $0.isNumber }),
+                  let number = Int(parts[2]) else { return nil }
+            self.book = book
+            self.number = number
+        }
+    }
+    let title: String
+    let excerpt: String
+    let chapter: Chapter?
+    var text: String { title + "\n" + excerpt }
+
+    func matchingChapter(in candidates: [Reading]) throws -> Reading {
+        if candidates.count == 1, let only = candidates.first { return only }
+        func words(_ text: String) -> String {
+            text.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
+        }
+        let phrase = words(excerpt)
+        if !phrase.isEmpty, let found = candidates.first(where: { words($0.speechText(readVerseNumbers: false)).contains(phrase) }) {
+            return found
+        }
+        throw ReaderError("Nie udało się przypisać fragmentu do rozdziału. Tekst trafienia pozostaje na liście.")
+    }
+}
+
 struct SearchPage {
-    let items: [String]
+    let items: [SearchHit]
     let previous: URL?
     let next: URL?
 }
@@ -320,10 +356,37 @@ struct BibleService {
         return numbers
     }
 
+    private static let singleChapterBooks = ["Ab", "Flm", "Jud", "2-J", "3-J"]
+
+    func chaptersForSearch(_ ref: SearchHit.Chapter) async throws -> [Reading] {
+        let code = ref.book.code
+        if ref.number == 0 && ["2-J", "3-J"].contains(code) {
+            // Ich wspólny wstęp pochodzi z innej strony (1-J); ten odnośnik wskazuje list.
+            return [try await chapter(ref.book, 1)]
+        }
+        let candidates: [Int]
+        if ref.number == 0 && Self.singleChapterBooks.contains(code) { candidates = [0, 1] }
+        else if ref.number == 49 && code == "Rdz" { candidates = [49, 50] }
+        else { return [try await chapter(ref.book, ref.number)] }
+
+        // Dwa logiczne rozdziały pod jednym adresem. Pobierz stronę tylko raz.
+        let data = try await fetch(address("/czytaj/\(code)/\(ref.number)/"))
+        let local = BibleService { _ in data }
+        var readings: [Reading] = []
+        for number in candidates {
+            do { readings.append(try await local.chapter(ref.book, number)) }
+            catch let error as ReaderError where error.message == Self.noChapter { continue }
+        }
+        guard !readings.isEmpty else { throw ReaderError(Self.noChapter) }
+        return readings
+    }
+
+    private static let noChapter = "TwojaBiblia.pl nie udostępnia tekstu tego rozdziału."
+
     func chapter(_ book: Book, _ number: Int) async throws -> Reading {
         let shared = number == 0 && ["2-J", "3-J"].contains(book.code)
         let code = shared ? "1-J" : book.code
-        let combined = ["Ab", "Flm", "Jud", "2-J", "3-J"].contains(code)
+        let combined = Self.singleChapterBooks.contains(code)
         let index = combined ? 0 : (code == "Rdz" && number == 50 ? 49 : number)
         let url = try address("/czytaj/\(code)/\(index)/")
         let page = try await document(url)
@@ -359,7 +422,7 @@ struct BibleService {
             let text = try plain(node)
             if !text.isEmpty { paragraphs.append(text) }
         }
-        guard !paragraphs.isEmpty else { throw ReaderError("TwojaBiblia.pl nie udostępnia tekstu tego rozdziału.") }
+        guard !paragraphs.isEmpty else { throw ReaderError(Self.noChapter) }
         let title = book.name + (number == 0 ? " — wstęp" : " — rozdział \(number)")
         if shared { paragraphs.insert("Wspólny wstęp do Listów św. Jana.", at: 0) }
         let marked = ([title] + paragraphs + [Self.source + "\n" + url.absoluteString]).joined(separator: "\n\n") as NSString
@@ -407,11 +470,12 @@ struct BibleService {
         guard try page.select("h1,h2,h3,h4,h5,h6").contains(where: { try $0.text().lowercased() == "wyniki wyszukiwania" }) else {
             throw ReaderError("Nie udało się odczytać strony wyników TwojaBiblia.pl.")
         }
-        let items = try page.select("a.search-item").map { node -> String in
+        let items = try page.select("a.search-item").map { node -> SearchHit in
             guard let title = try node.select("strong").first(), let body = try node.select("div").first() else {
                 throw ReaderError("Strona zmieniła układ wyników wyszukiwania.")
             }
-            return try plain(title) + "\n" + plain(body)
+            return try SearchHit(title: plain(title), excerpt: plain(body),
+                                 chapter: SearchHit.Chapter(href: node.attr("href"), base: url))
         }
         func pageLink(_ direction: String) throws -> URL? {
             guard let path = try page.select("a.page-numbers." + direction).first()?.attr("href"),

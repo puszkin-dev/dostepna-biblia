@@ -4,6 +4,57 @@ import XCTest
 @available(iOS 27.0, *)
 @MainActor
 final class VoiceOverTests: XCTestCase {
+    func testJudaszDwieAkcjeIPowrot() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(pl)", "-AppleLocale", "pl_PL", "-silnikEleven", "NO"]
+        let vo = XCUIDevice.shared.voiceOverService
+        let wasEnabled = vo.isEnabled
+        if wasEnabled { try vo.disable() }
+        defer {
+            if wasEnabled && !vo.isEnabled { try? vo.enable() }
+            if !wasEnabled && vo.isEnabled { try? vo.disable() }
+        }
+        app.launch()
+        app.tabBars.buttons["Wyszukaj"].tap()
+        let field = app.textFields["Słowa kluczowe"]
+        field.tap()
+        field.typeText("judasz\n")
+        for (index, action, chapter) in [(1, "czytaj", 10), (2, "sluchaj", 26)] {
+            let button = app.buttons["wynik-\(index)-\(action)"]
+            XCTAssertTrue(button.waitForExistence(timeout: 35), app.debugDescription)
+            for _ in 0..<4 where !button.isHittable { app.scrollViews.firstMatch.swipeUp() }
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = "Wyniki judasz \(index)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            try vo.enable()
+            let center = CGVector(dx: 0.5, dy: 0.5)
+            button.coordinate(withNormalizedOffset: center).tap()
+            let spoken = try vo.currentSpeech().utterance
+            let name = action == "czytaj" ? "Czytaj cały rozdział" : "Posłuchaj całego rozdziału"
+            XCTAssertTrue(spoken.contains(name) && spoken.contains("Mateusza") && spoken.contains("wynik \(index)")
+                          && spoken.localizedCaseInsensitiveContains("przycisk"), spoken)
+            app.coordinate(withNormalizedOffset: center).doubleTap()
+            let text = app.textViews["tekstWyniku"]
+            XCTAssertTrue(text.waitForExistence(timeout: 35), app.debugDescription)
+            XCTAssertTrue((text.value as? String)?.contains("Mateusza — rozdział \(chapter)") == true)
+            XCTAssertTrue(app.buttons[action == "czytaj" ? "Czytaj na głos" : "Wstrzymaj czytanie"].waitForExistence(timeout: 6))
+            let back = app.navigationBars.buttons.firstMatch
+            back.coordinate(withNormalizedOffset: center).tap()
+            app.coordinate(withNormalizedOffset: center).doubleTap()
+            XCTAssertTrue(button.waitForExistence(timeout: 10))
+            let restored = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                (try? vo.currentSpeech().utterance.contains("wynik \(index)")) == true
+            }, object: nil)
+            let outcome = XCTWaiter.wait(for: [restored], timeout: 6)
+            let focus = try vo.currentSpeech().utterance
+            XCTAssertEqual(outcome, .completed, focus)
+            print("Fokus po powrocie: " + focus)
+            try vo.disable()
+        }
+    }
+
     private func focusEngine(_ engine: XCUIElement, reader: XCUIVoiceOverService) throws {
         let banner = XCUIApplication(bundleIdentifier: "com.apple.springboard")
             .descendants(matching: .any)["NotificationShortLookView"]

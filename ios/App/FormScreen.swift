@@ -107,7 +107,8 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        navigationController?.setNavigationBarHidden(!(self is ReadingSettings || self is AboutScreen), animated: animated)
+        let showsBack = self is ReadingSettings || self is AboutScreen || self is SearchResultsScreen
+        navigationController?.setNavigationBarHidden(!showsBack, animated: animated)
     }
 
     func addControl(_ control: UIControl, to stack: UIStackView? = nil) {
@@ -203,7 +204,7 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
         perform(message) { [self] in
             let value = try await fetch()
             // Spóźniona odpowiedź nie może włączyć mowy po zmianie karty lub wyboru.
-            guard action != .listen || request == listeningRequest else { return }
+            guard action == .save || request == listeningRequest else { return }
             display(value, action: action)
         }
     }

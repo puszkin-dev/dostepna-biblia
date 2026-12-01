@@ -70,6 +70,7 @@ Pięć plików wprost w /home/axel/www/. Publiczne odpowiedzi HTTPS i treść sp
 | R-032 | gotowe | Projektowa zasada w Agent.md. Na żądanie naprawiono ustawienie prywatnego iPhone’a: systemowy VoiceOver przed i po stuknięciu odczytał „Zablokuj obrót” odpowiednio jako wyłączone i włączone. Obrót poziomy nie był potrzebny do sprawdzenia nazwy. |
 | R-033 | gotowe | Liturgia świąteczna PR nr 1: przecięcie kontrolnych przypadków z rzeczywistymi stronami i mową fizycznego iPhone’a 17 Pro. Szczegóły poniżej. |
 | R-034 | gotowe | Porównano siedem zmian Windows. Bezpośrednie słuchanie, numeracja, pamięć głosów i duże napisy sprawdzone na iPhonie; szczegóły w ostatniej sekcji. |
+| R-035 | gotowe | Lista wyszukiwarki z odnośnikami rozdziałów, pełne nazwy odczytu i odsłuchu; testy sprzętowe i wizualne opisano poniżej. |
 
 ### Dopisek 28 listopada — ustawienia mowy po testach
 
@@ -128,3 +129,13 @@ Oględziny zrzutów wykonawcy, bez udziału widzącego recenzenta: jasna karta m
 Pytest: Windows 9 zaliczonych / 8 pominiętych, Mac 16 / 1. Nie zamawiano nowej syntezy Eleven Labs, nie testowano fizycznego odłączenia słuchawek, nie zmieniano klucza, blokady obrotu, buildu ani karty w portalu. Pierwotne R-001–033 zachowują udokumentowane wyniki; do weryfikacji nadal R-005 (prawa do źródeł), R-007 (praktyki danych operatora), R-009 (pełna ankieta wieku).
 
 Właściciel ręcznie podniósł na Macu wspólny licznik z 3 do 4. Bieżąca wersja: 1.0 (4). Xcode potwierdził identyczne wartości w Debug i Release dla aplikacji i obu targetów testowych. Bez zmiany kodu aplikacji, instalacji, archiwizacji ani wysyłki do Apple w ramach synchronizacji. Wyniki prób R-034 dotyczą buildu 3.
+
+## R-035 — pełny rozdział przy trafieniu wyszukiwarki (01.12.2026)
+
+Na Windowsie i Macu sprawdzono stan zdalnych gałęzi: iOS bez zaległych zmian, Windows 1.1.5.3 (2f450d8), Android 0.1 (4a7294c). Na Androidzie wyłącznie README i APK. Statyczny odczyt układu item_bible_search_result.xml, zasobów napisów oraz obsługi obu akcji potwierdził tytuł, zajawkę i dwie różne akcje pełnego rozdziału. To analiza paczki, nie test urządzenia z Androidem. Szczegóły różnic w ios/Mapa-funkcji.md.
+
+Na iOS oba przyciski należą do konkretnego trafienia i mówią nazwę akcji, tytuł oraz numer pozycji. Prawidłowy odnośnik przechodzi przez katalog ksiąg. Brak lub zły adres nie usuwa tekstu ani sąsiednich trafień. Pozostały stronicowanie, stary czytnik pod „Czytaj wszystkie wyniki” oraz TXT. Rozróżnienie między Rdz 49 i 50 przy wspólnym adresie sprawdzono na danych kontrolnych, a nie na żywych wynikach tej księgi.
+
+W trybie jasnym każde trafienie ma osobną jasną kartę na kremowym tle; tytuł jest pogrubiony, a pod fragmentem są dwie pełnej szerokości akcje. Przy największych literach dłuższe opisy zawijają się w obrębie osobnych przycisków. Ciemny motyw zachowuje jasny tekst i złote napisy przycisków na ciemnym tle. Ocenę zrzutów wykonał asystent; nie jest to opinia widzącego testera o tej zmianie. Wcześniejszy układ sygnalizował obcięcie tekstu na telefonie, a gest przewijania w jednej wersji testu przypadkiem otworzył rozdział. Końcowy test przewija po marginesie i nie wycisza błędów audytu.
+
+01.12.2026 — R-035 wykonane. Fizyczny iPhone 17 Pro: Szukaj-5.xcresult, 16 testów jednostkowych i 3 UI bez błędów. Rzeczywista fraza „judasz”: ciche otwarcie Mateusza 10 i odczyt na głos Mateusza 26. Po powrocie VoiceOver wypowiedział odpowiednio „Czytaj cały rozdział, Ewangelia wg św. Mateusza, Rozdział 10, wynik 1 Przycisk” i „Posłuchaj całego rozdziału, Ewangelia wg św. Mateusza, Rozdział 26, wynik 2 Przycisk”. Osobno „chleb”: zbiorczy czytnik, dostępność zapisu oraz druga strona. Audyt dużej czcionki/kontrastu/obcięcia na 17 Pro i symulatorze SE (Szukaj-SE3); oceniono zrzuty, nie udział widzącego testera w tej serii. Pytest: Windows 9 zaliczonych / 8 pominiętych, Mac 16 / 1. Podpisany Release 1.0 (4) zainstalowany i uruchomiony na urządzeniu, bez archiwizacji ani wysyłki do Apple. Bez płatnej generacji mowy.

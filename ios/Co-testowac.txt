@@ -1,4 +1,10 @@
-Co nowego w słuchaniu
+Nowość: rozdziały prosto z wyników wyszukiwania
+
+W karcie „Wyszukaj” wpiszcie „judasz”. Przy każdym fragmencie są „Czytaj cały rozdział” i „Posłuchaj całego rozdziału”. Spróbujcie pierwszego przycisku przy pierwszym wyniku: cały rozdział powinien otworzyć się po cichu. Wróćcie i wybierzcie „Posłuchaj całego rozdziału” przy innym wyniku: lektor ma czytać cały wskazany rozdział, nie tylko krótki cytat. Po cofnięciu powinniście wrócić w to samo miejsce. Przy VoiceOver zwróćcie uwagę, czy przycisk mówi, którego wyniku dotyczy.
+
+Jeśli wolicie przeczytać lub zapisać same znalezione fragmenty, na górze listy macie „Czytaj wszystkie wyniki”.
+
+Z wcześniejszej wersji: co nowego w słuchaniu
 
 1. Na karcie „Liturgia” wybierzcie np. sam psalm i naciśnijcie „Posłuchaj”. Lektor powinien od razu czytać wybrany tekst. Sprawdźcie pauzę, wznowienie i zatrzymanie. Na karcie „Czytaj Biblię” zróbcie to samo z wybranym rozdziałem. Dla porównania zwykłe „Czytaj” nadal ma otwierać tekst po cichu.
 

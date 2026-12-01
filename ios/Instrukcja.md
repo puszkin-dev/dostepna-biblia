@@ -28,7 +28,9 @@ Gdy źródło podaje numery wersetów, w czytniku działa przycisk „Przejdź d
 
 **Losuj cytat.** Suwakiem wybierz kategorię i użyj przycisku „Losuj cytat”. Wróć z tekstu przyciskiem systemowym lub gestem cofnięcia. „Losuj ponownie” zachowuje kategorię, „Powrót” przywraca jej wybór.
 
-**Wyszukaj.** Wpisz słowo lub frazę, po czym wybierz „Szukaj” na ekranie albo na klawiaturze. Wróć z tekstu, żeby wybrać poprzednią lub następną stronę albo wyeksportować bieżące wyniki. Pusty wynik nie tworzy pliku.
+**Wyszukaj.** Wpisz słowo lub frazę, po czym wybierz „Szukaj” na ekranie albo na klawiaturze. Każde trafienie ma nagłówek z księgą i rozdziałem, krótki fragment, a pod nim dwa przyciski. „Czytaj cały rozdział” otwiera cały rozdział bez uruchamiania lektora, a „Posłuchaj całego rozdziału” od razu go odczytuje wybranym głosem. Po cofnięciu wrócisz do tego samego wyniku. Kilka różnych fragmentów może prowadzić do jednego rozdziału. Jeśli serwis nie poda prawidłowego odnośnika, możesz nadal przeczytać znaleziony fragment.
+
+Przycisk „Czytaj wszystkie wyniki” w prawym górnym rogu listy otwiera tekst bieżącej strony do czytania, słuchania lub zapisania w całości. Wróć do formularza wyszukiwania, aby wybrać poprzednią lub następną stronę albo zapisać wyniki do TXT. Pusty wynik nie tworzy pliku.
 
 **Czytanie i zapis.** Ekran tekstu jest tylko do odczytu. Możesz czytać ciągiem, korzystać z pokrętła VoiceOver lub zaznaczyć i skopiować fragment systemową funkcją tekstu. „Zapisz do TXT” otwiera systemowy wybór miejsca w Plikach. Plik jest w UTF-8 i pozostaje dostępny bez internetu. Do pobierania nowych tekstów niezbędne jest połączenie z TwojaBiblia.pl. Nie ma konta, reklam, lokalnej bazy całego przekładu ani ustawień wymagających włączenia dostępności w samej aplikacji.
 

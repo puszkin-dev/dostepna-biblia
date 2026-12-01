@@ -56,3 +56,15 @@ Porównano pełny przyrost od `acf8194` do `5b32473`: kod C#, dokumentację i sk
 | Klucz, weryfikacja i usunięcie, katalog z paginacją, próbka, polska synteza Eleven Labs; pobieranie strumieniowe, bufor i błędy | Już obecne: pęk kluczy zamiast DPAPI, AVFoundation zamiast lokalnego serwera i odtwarzacza Windows; zachowano model, wybór głosu, dzielenie na części, wstępne pobranie i możliwość wznowienia. iOS dodatkowo obsługuje ekran blokady i sesję po restarcie. | Porównanie implementacji oraz wcześniejsze próby R-022–030. W tej serii zgodność zapisu i tekstu bez nowej płatnej syntezy. |
 | Core Voice, SAPI 5 i poprawka SAPI 4 przez DirectSS w 32 bitach; skrypt i wersjonowanie wydań | Wyłącznie Windows. Na iOS odpowiednikiem są dostawcy głosów dostępni przez system Apple, nie składniki Windows. Wersja 1.0, build tylko ręcznie. | Porównanie kodu i konfiguracji obu platform. |
 | Kalendarz, pobieranie ksiąg, wyszukiwanie, stronicowanie, źródła oraz format plików | Bez nowych zmian danych do przeniesienia z tego zakresu. Pozostają święta z Windows 1.1.3 i dotychczasowy eksport UTF-8 do Plików. | Porównanie różnic; regresja parserów i zapisu na telefonie. |
+
+## Wyszukiwarka i Windows 1.1.5.3 (1 grudnia 2026)
+
+Windows: trzy nowe zmiany po 5b32473, do 2f450d8. Odnośniki do wydań w README, trwały identyfikator trybu SAPI 4 zamiast indeksu i aktualizacja numeru Windows. Na iOS głos już jest zapamiętywany według identyfikatora; nie przenosimy DirectSS ani numeracji Windows.
+
+Na prośbę użytkowników osobno sprawdzono Android 0.1 (4a7294c). W tej gałęzi są README.md i instalator, bez projektu źródłowego. W zasobach APK wiersz wyniku ma tytuł, fragment i przyciski „Czytaj cały rozdział” oraz „Posłuchaj całego rozdziału”. Obie akcje pobierają rozdział według kodu księgi i numeru. Android odtwarza go przy liście; iOS celowo otwiera do tego istniejący czytnik z pauzą, wznowieniem i zatrzymaniem, tak jak w kartach Liturgia i Czytaj Biblię. Nie dołączano kodu ani pakietu Android do portu.
+
+| Funkcja | Odpowiednik iOS | Weryfikacja |
+|---|---|---|
+| Dwie akcje przy każdym trafieniu | Osobne, pełne nazwy pod fragmentem, kontekst księgi i pozycji w VoiceOver. Nieprawidłowy odnośnik nie psuje innych wyników ani eksportu. | Dane kontrolne: odnośniki względne, absolutne, nieprawidłowe, powtórzone; rzeczywiste trafienia „judasz”. |
+| Właściwy rozdział i powrót | Wspólny czytnik i lektor; strona listy i miejsce zostają po cofnięciu. Pamięć pobranych rozdziałów w obrębie strony. Przy wspólnym adresie Rdz 49/50 dopasowanie według treści trafienia. | Test parsera i próba dwóch akcji z VoiceOver na iPhonie. |
+| Dotychczasowy tekst strony | „Czytaj wszystkie wyniki” otwiera pełny zestaw fragmentów. W formularzu pozostają nawigacja między stronami i TXT. | Próby otwarcia zestawienia i przejścia na następną stronę. |

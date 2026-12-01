@@ -203,6 +203,13 @@ final class ReadingsTests: XCTestCase {
         XCTAssertFalse(first.text.contains("Za granicą"))
         XCTAssertFalse(second.text.contains("Przed granicą"))
         XCTAssertTrue(second.text.contains("Za granicą"))
+        let base = try XCTUnwrap(URL(string: "https://twojabiblia.pl/"))
+        let ref = try XCTUnwrap(SearchHit.Chapter(href: "/czytaj/Rdz/49", base: base))
+        let candidates = try await service.chaptersForSearch(ref)
+        let hit = SearchHit(title: "Rodzaju", excerpt: "Za granicą…", chapter: ref)
+        XCTAssertEqual(try hit.matchingChapter(in: candidates).name, second.name)
+        let missing = SearchHit(title: "Rodzaju", excerpt: "Obcy fragment", chapter: ref)
+        XCTAssertThrowsError(try missing.matchingChapter(in: candidates))
     }
 
     func testBrakiIDaneBledne() async {
@@ -225,10 +232,26 @@ final class ReadingsTests: XCTestCase {
             return Data(html.utf8)
         }
         let page = try await service.search("łaska + chleb")
-        XCTAssertEqual(page.items, ["Odsyłacz\nChleb & woda"])
+        XCTAssertEqual(page.items.map(\.text), ["Odsyłacz\nChleb & woda"])
+        XCTAssertNil(page.items.first?.chapter)
         XCTAssertNil(page.previous)
         XCTAssertEqual(page.next?.host, "twojabiblia.pl")
     }
+    func testOdsylaczeKazdegoTrafienia() async throws {
+        let links = ["/czytaj/Mt/10?h=judasz", "https://twojabiblia.pl/czytaj/Mt/26/",
+                     "/czytaj/Mt/26/", "/czytaj/1-Kor/0/", "https://example.org/czytaj/J/4",
+                     "/czytaj/NieZnam/2", "/czytaj/Mt/-1", "/czytaj/Mt/1/dalej"]
+        let html = "<h2>Wyniki wyszukiwania</h2>" + links.enumerated().map { index, link in
+            "<a class='search-item' href='\(link)'><strong>Tytuł</strong><div>Trafienie \(index)</div></a>"
+        }.joined()
+        let items = try await BibleService { _ in Data(html.utf8) }.search("judasz").items
+        XCTAssertEqual(items.count, links.count)
+        XCTAssertEqual(items.compactMap { $0.chapter?.number }, [10, 26, 26, 0])
+        XCTAssertEqual(items.compactMap { $0.chapter?.book.code }, ["Mt", "Mt", "Mt", "1-Kor"])
+        XCTAssertNotEqual(items[1].excerpt, items[2].excerpt)
+        XCTAssertTrue(items.suffix(4).allSatisfy { $0.chapter == nil })
+    }
+
     func testCytat() async throws {
         let service = BibleService { url in
             XCTAssertTrue(url.absoluteString.hasSuffix("/MA%3D%3D"))

@@ -257,11 +257,16 @@ final class InterfaceTests: XCTestCase {
         let field = app.textFields["Słowa kluczowe"]
         field.tap()
         field.typeText("chleb\n")
-        let text = try result()
-        XCTAssertTrue((text.value as? String ?? "").contains("Wyniki dla: „chleb” — strona 1"))
+        XCTAssertTrue(app.staticTexts["Wyniki dla: „chleb” — strona 1"].waitForExistence(timeout: 40))
+        XCTAssertTrue(app.buttons["wynik-1-czytaj"].exists)
+        app.buttons["Czytaj wszystkie wyniki"].tap()
+        let all = try result()
+        XCTAssertTrue((all.value as? String ?? "").contains("Wyniki dla: „chleb” — strona 1"))
+        XCTAssertTrue(app.buttons["Zapisz do TXT"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["Następna strona"].tap()
-        let next = try result()
-        XCTAssertTrue((next.value as? String ?? "").contains("strona 2"))
+        XCTAssertTrue(app.staticTexts["Wyniki dla: „chleb” — strona 2"].waitForExistence(timeout: 40))
+        XCTAssertTrue(app.buttons["wynik-1-sluchaj"].exists)
     }
 }

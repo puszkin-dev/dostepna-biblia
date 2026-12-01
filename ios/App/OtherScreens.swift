@@ -181,6 +181,15 @@ final class SearchScreen: FormScreen, UITextFieldDelegate {
         reopen.isHidden = reading == nil
     }
     func textFieldShouldReturn(_ textField: UITextField) -> Bool { firstPage(); return false }
+    override func openReading(listen: Bool = false) {
+        guard let page, let reading else { return }
+        let list = SearchResultsScreen()
+        list.title = "Wyniki dla: „\(phrase)” — strona \(number)"
+        list.hits = page.items
+        list.summary = reading
+        navigationController?.pushViewController(list, animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
     private func firstPage() {
         query.resignFirstResponder()
         load((query.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines), nil, 1)
@@ -194,8 +203,87 @@ final class SearchScreen: FormScreen, UITextFieldDelegate {
             clearResult()
             guard !results.items.isEmpty else { throw ReaderError("Brak wyników dla: „\(input)”.") }
             let title = "Wyniki dla: „\(input)” — strona \(index)"
-            let text = ([title] + results.items + [BibleService.source]).joined(separator: "\n\n")
+            let text = ([title] + results.items.map(\.text) + [BibleService.source]).joined(separator: "\n\n")
             display(Reading(name: "Wyniki wyszukiwania - strona \(index)", text: text))
+        }
+    }
+}
+
+/// Każde trafienie ma własne akcje; powrót z czytnika zachowuje listę i jej przewinięcie.
+final class SearchResultsScreen: FormScreen {
+    var hits: [SearchHit] = []
+    var summary: Reading?
+    private var chapterCache: [SearchHit.Chapter: [Reading]] = [:]
+    private weak var returnFocus: UIButton?
+
+    override func configure() {
+        choices.isHidden = true
+        navigationItem.title = "Wyniki"
+        let allResults = UIBarButtonItem(image: UIImage(systemName: "doc.plaintext"), style: .plain,
+                                         target: self, action: #selector(openSummary))
+        allResults.accessibilityLabel = "Czytaj wszystkie wyniki"
+        navigationItem.rightBarButtonItem = allResults
+        for (index, hit) in hits.enumerated() {
+            let card = UIStackView()
+            card.axis = .vertical
+            card.spacing = 10
+            card.directionalLayoutMargins = .init(top: 16, leading: 14, bottom: 14, trailing: 14)
+            card.isLayoutMarginsRelativeArrangement = true
+            card.backgroundColor = BookStyle.surface
+            card.layer.cornerRadius = 16
+            fields.addArrangedSubview(card)
+            heading(hit.title, in: card)
+            let excerpt = UILabel()
+            excerpt.font = .preferredFont(forTextStyle: .body)
+            excerpt.adjustsFontForContentSizeCategory = true
+            excerpt.numberOfLines = 0
+            excerpt.textColor = BookStyle.ink
+            excerpt.text = hit.excerpt
+            card.addArrangedSubview(excerpt)
+            guard hit.chapter != nil else {
+                let info = UILabel()
+                info.font = .preferredFont(forTextStyle: .footnote)
+                info.adjustsFontForContentSizeCategory = true
+                info.numberOfLines = 0
+                info.text = "Brak odnośnika do rozdziału."
+                card.addArrangedSubview(info)
+                continue
+            }
+            let actions = UIStackView()
+            actions.spacing = 8
+            actions.axis = .vertical
+            card.addArrangedSubview(actions)
+            for (name, action) in [("Czytaj cały rozdział", ReadingAction.read), ("Posłuchaj całego rozdziału", .listen)] {
+                let control = button(name, in: actions) { [weak self] in self?.open(hit, action: action) }
+                control.accessibilityLabel = "\(name), \(hit.title), wynik \(index + 1)"
+                control.accessibilityIdentifier = "wynik-\(index + 1)-" + (action == .read ? "czytaj" : "sluchaj")
+                control.addAction(UIAction { [weak self, weak control] _ in self?.returnFocus = control }, for: .touchUpInside)
+            }
+        }
+    }
+
+    @objc private func openSummary() {
+        guard let summary else { return }
+        returnFocus = nil
+        display(summary)
+    }
+
+    private func open(_ hit: SearchHit, action: ReadingAction) {
+        guard let chapter = hit.chapter else { return }
+        clearResult()
+        loadReading(action, message: "Pobieranie rozdziału…") { [self] in
+            if let cached = chapterCache[chapter] { return try hit.matchingChapter(in: cached) }
+            let candidates = try await service.chaptersForSearch(chapter)
+            chapterCache[chapter] = candidates
+            return try hit.matchingChapter(in: candidates)
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if let returnFocus {
+            UIAccessibility.post(notification: .screenChanged, argument: returnFocus)
+            self.returnFocus = nil
         }
     }
 }
