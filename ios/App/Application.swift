@@ -1,7 +1,22 @@
 import UIKit
+import UserNotifications
 
 @main
-final class Application: UIResponder, UIApplicationDelegate {
+final class Application: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let scene = response.targetScene ?? UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive }
+            ?? UIApplication.shared.connectedScenes.first
+        (scene?.delegate as? BibleScene)?.receive(response)
+    }
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         let configuration = UISceneConfiguration(name: "Biblia", sessionRole: session.role)
@@ -12,6 +27,43 @@ final class Application: UIResponder, UIApplicationDelegate {
 
 final class BibleScene: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    private var pendingReminder = false
+    private var lastDelivery: Date?
+
+    func receive(_ response: UNNotificationResponse) {
+        let notification = response.notification
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              notification.request.identifier == LiturgyReminder.identifier else { return }
+        openDailyLiturgy(deliveredAt: notification.date)
+    }
+
+    func openDailyLiturgy(deliveredAt date: Date) {
+        guard date != lastDelivery else { return }
+        lastDelivery = date
+        pendingReminder = true
+        showReminderIfActive()
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) { showReminderIfActive() }
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        if !pendingReminder { lastDelivery = nil }
+    }
+
+    private func showReminderIfActive() {
+        guard pendingReminder, window?.windowScene?.activationState == .foregroundActive,
+              let tabs = window?.rootViewController as? BibleTabs,
+              let navigation = tabs.viewControllers?.first as? UINavigationController else { return }
+        pendingReminder = false
+        let open = {
+            let liturgy = LiturgyScreen()
+            liturgy.title = "Liturgia"
+            liturgy.prepareForReminder()
+            navigation.setViewControllers([liturgy], animated: false)
+            tabs.selectedIndex = 0
+        }
+        if tabs.presentedViewController != nil { tabs.dismiss(animated: false, completion: open) }
+        else { open() }
+    }
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
@@ -35,6 +87,7 @@ final class BibleScene: UIResponder, UIWindowSceneDelegate {
         window.rootViewController = tabs
         self.window = window
         window.makeKeyAndVisible()
+        if let response = options.notificationResponse { receive(response) }
     }
 }
 

@@ -68,3 +68,13 @@ Na prośbę użytkowników osobno sprawdzono Android 0.1 (4a7294c). W tej gałę
 | Dwie akcje przy każdym trafieniu | Osobne, pełne nazwy pod fragmentem, kontekst księgi i pozycji w VoiceOver. Nieprawidłowy odnośnik nie psuje innych wyników ani eksportu. | Dane kontrolne: odnośniki względne, absolutne, nieprawidłowe, powtórzone; rzeczywiste trafienia „judasz”. |
 | Właściwy rozdział i powrót | Wspólny czytnik i lektor; strona listy i miejsce zostają po cofnięciu. Pamięć pobranych rozdziałów w obrębie strony. Przy wspólnym adresie Rdz 49/50 dopasowanie według treści trafienia. | Test parsera i próba dwóch akcji z VoiceOver na iPhonie. |
 | Dotychczasowy tekst strony | „Czytaj wszystkie wyniki” otwiera pełny zestaw fragmentów. W formularzu pozostają nawigacja między stronami i TXT. | Próby otwarcia zestawienia i przejścia na następną stronę. |
+
+## Codzienne przypomnienie o liturgii
+
+Pomysł Grzegorza dla urządzeń mobilnych. Sprawdzony Windows: 2f450d8, bez nowych zmian od poprzedniego porównania. Na iOS nie potrzeba serwera push ani zmiany w App Store Connect.
+
+| Funkcja | Odpowiednik iOS | Weryfikacja |
+|---|---|---|
+| Codziennie o wybranej porze | Ustawienia → Przypomnienie o liturgii; zgoda dopiero po włączeniu, lokalna godzina i minuta. Jeden wpis w systemie również po zmianie godziny. | Testy harmonogramu na iPhonie: północ, ostatnia minuta, niepoprawne wartości, zastąpienie i anulowanie. Odmowa i działająca karta Liturgia na symulatorze SE. |
+| Otwarcie czytań | Pełna liturgia dla lokalnej daty otwarcia. Ostatni zapis musi być kompletny i z tej samej daty. W razie braku pobranie z normalnego źródła lub przycisk ponowienia. | Testy braku zapisu, innej daty, fragmentu i uszkodzonych danych; odbiór powiadomienia z VoiceOver w raporcie R-036. |
+| Obsługa bez wzroku i przy dużych literach | Regulacje „Godzina” i „Minuta”; przy dużym tekście osobne suwaki i przełącznik pod etykietą. W czytniku nagłówek z datą przed przyciskiem „Słuchaj”. | Zrzuty urządzenia i małego symulatora, audyt kontrastu, wielkości i obcinania tekstu. |

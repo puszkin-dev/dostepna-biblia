@@ -34,7 +34,11 @@ struct Reading: Equatable, Codable {
 struct ReadingDate: Equatable {
     static let months = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec",
                          "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień"]
-    static let calendar = Calendar(identifier: .gregorian)
+    static var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .autoupdatingCurrent
+        return calendar
+    }
     var year: Int
     var month: Int
     var day: Int

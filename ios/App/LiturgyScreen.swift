@@ -61,7 +61,54 @@ final class CalendarWheels: UIPickerView, UIPickerViewDataSource, UIPickerViewAc
     }
 }
 
+extension BibleService {
+    /// Ostatnia pełna liturgia dzisiejszego dnia; starej nigdy nie podajemy jako dzisiejszej.
+    static var cacheURL: URL { URL.cachesDirectory.appendingPathComponent("liturgia-dnia.json") }
+
+    static func cached(for date: ReadingDate, at url: URL = cacheURL) -> Reading? {
+        guard let data = try? Data(contentsOf: url),
+              let reading = try? JSONDecoder().decode(Reading.self, from: data),
+              reading.name == "\(date.iso) - \(Part.all.rawValue)", !reading.text.isEmpty else { return nil }
+        return reading
+    }
+
+    static func save(_ reading: Reading, date: ReadingDate, at url: URL = cacheURL) {
+        guard date == ReadingDate(), reading.name == "\(date.iso) - \(Part.all.rawValue)" else { return }
+        try? JSONEncoder().encode(reading).write(to: url, options: .atomic)
+    }
+
+    func reminderReading(for date: ReadingDate, at url: URL = Self.cacheURL) async throws -> Reading {
+        if let value = Self.cached(for: date, at: url) { return value }
+        let value = try await liturgy(date, .all)
+        Self.save(value, date: date, at: url)
+        return value
+    }
+}
+
 final class LiturgyScreen: FormScreen {
+    private var openOnAppearance = false
+    func prepareForReminder() { openOnAppearance = true }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard openOnAppearance else { return }
+        openOnAppearance = false
+        openReminder()
+    }
+
+    private func openReminder() {
+        let today = ReadingDate()
+        let retry: () -> Void = { [weak self] in self?.openReminder() }
+        perform("Otwieranie dzisiejszej liturgii…", retry: retry) { [self] in
+            let value = try await service.reminderReading(for: today)
+            guard visible else { return }
+            let reader = TextScreen(reading: value)
+            reader.reminderDate = today
+            reader.onSave = { [weak self] in self?.export(value) }
+            navigationController?.pushViewController(reader, animated: !UIAccessibility.isReduceMotionEnabled)
+        }
+    }
+
     private let wheels = CalendarWheels()
     private let largeDate = ["Wybierz miesiąc", "Wybierz dzień", "Wybierz rok"].map(ChoiceSlider.init)
     private var part = Part.all
@@ -115,7 +162,9 @@ final class LiturgyScreen: FormScreen {
                 wheels.isUserInteractionEnabled = true
                 wheels.accessibilityElementsHidden = false
             }
-            return try await service.liturgy(date, selectedPart)
+            let value = try await service.liturgy(date, selectedPart)
+            if selectedPart == .all { BibleService.save(value, date: date) }
+            return value
         }
     }
 }

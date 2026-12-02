@@ -44,6 +44,32 @@ final class VisualTests: XCTestCase {
         XCTAssertTrue(app.sliders["Wielkość tekstu Biblii"].waitForExistence(timeout: 5))
     }
 
+    func testPrzypomnieniePrzyDuzymTekscie() throws {
+        app.terminate()
+        let previous = XCUIDevice.shared.appearance
+        defer { XCUIDevice.shared.appearance = previous }
+        XCUIDevice.shared.appearance = .dark
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        app.tabBars.buttons["Ustawienia"].tap()
+        let entry = app.buttons["Przypomnienie o liturgii"]
+        reveal(entry)
+        entry.tap()
+        let toggle = app.switches["Codzienne przypomnienie o liturgii"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        capture("Przypomnienie — duży tekst")
+        let minute = app.sliders["Minuta"]
+        let scroll = app.scrollViews.firstMatch
+        for _ in 0..<8 where !minute.isHittable {
+            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.80))
+            let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.44))
+            start.press(forDuration: 0.08, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        XCTAssertTrue(minute.isHittable)
+        capture("Godzina i minuta — duży tekst")
+        try app.performAccessibilityAudit(for: [.contrast, .dynamicType, .textClipped])
+    }
+
     private func landscape() {
         XCUIDevice.shared.orientation = .landscapeLeft
         let window = app.windows.firstMatch

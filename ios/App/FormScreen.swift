@@ -52,7 +52,7 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
         let header = UIStackView(arrangedSubviews: [heading])
         header.alignment = .center
         header.spacing = 8
-        if !(self is ReadingSettings || self is SettingsScreen || self is AboutScreen) {
+        if !(self is ReadingSettings || self is SettingsScreen || self is AboutScreen || self is ReminderSettings) {
             var icon = UIButton.Configuration.gray()
             icon.image = UIImage(systemName: "textformat.size")
             icon.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 21, weight: .medium)
@@ -65,8 +65,10 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
             settings.heightAnchor.constraint(equalToConstant: 48).isActive = true
             header.addArrangedSubview(settings)
         }
-        fields.addArrangedSubview(header)
-        fields.setCustomSpacing(20, after: header)
+        if !(self is ReminderSettings) {
+            fields.addArrangedSubview(header)
+            fields.setCustomSpacing(20, after: header)
+        }
         choices.axis = .vertical
         choices.spacing = 6
         choices.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16)
@@ -107,7 +109,7 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        let showsBack = self is ReadingSettings || self is AboutScreen || self is SearchResultsScreen
+        let showsBack = self is ReadingSettings || self is AboutScreen || self is SearchResultsScreen || self is ReminderSettings
         navigationController?.setNavigationBarHidden(!showsBack, animated: animated)
     }
 
@@ -159,7 +161,7 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
         isViewLoaded && view.window != nil && navigationController?.topViewController === self
     }
 
-    func perform(_ message: String, operation: @escaping () async throws -> Void) {
+    func perform(_ message: String, retry: (() -> Void)? = nil, operation: @escaping () async throws -> Void) {
         guard !busy else { return }
         busy = true
         activity.startAnimating()
@@ -173,7 +175,10 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
                 status.text = message
                 if visible {
                     let alert = UIAlertController(title: "dostępna biblia", message: message, preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: "OK", style: .default))
+                    if let retry {
+                        alert.addAction(UIAlertAction(title: "Spróbuj ponownie", style: .default) { _ in retry() })
+                        alert.addAction(UIAlertAction(title: "Anuluj", style: .cancel))
+                    } else { alert.addAction(UIAlertAction(title: "OK", style: .default)) }
                     present(alert, animated: true)
                 }
             }
@@ -269,6 +274,8 @@ final class TextScreen: UIViewController {
     private var speechText: String { reading.speechText(readVerseNumbers: SpeechPreferences().readVerseNumbers) }
     private let textView = UITextView()
     var resumeOnOpen = false
+    var reminderDate: ReadingDate?
+    private let dateHeading = UILabel()
     private var resumable = false
     private var firstOpen = true
     private var destination: Reading.Verse?
@@ -310,7 +317,23 @@ final class TextScreen: UIViewController {
         textView.accessibilityIdentifier = "tekstWyniku"
         textView.selectedRange = NSRange(location: 0, length: 0)
         view.addSubview(textView)
+        if let reminderDate {
+            dateHeading.text = reminderDate.title
+            dateHeading.font = .preferredFont(forTextStyle: .headline)
+            dateHeading.adjustsFontForContentSizeCategory = true
+            dateHeading.numberOfLines = 0
+            dateHeading.accessibilityTraits.insert(.header)
+            dateHeading.accessibilityIdentifier = "dataPrzypomnienia"
+            dateHeading.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(dateHeading)
+            NSLayoutConstraint.activate([
+                dateHeading.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+                dateHeading.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+                dateHeading.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4)
+            ])
+        }
         configurePlayback()
+        if reminderDate != nil { view.accessibilityElements = [dateHeading, playback, textView] }
         NSLayoutConstraint.activate([
             textView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             textView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
@@ -347,7 +370,7 @@ final class TextScreen: UIViewController {
         NSLayoutConstraint.activate([
             playback.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             playback.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            playback.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4)
+            playback.topAnchor.constraint(equalTo: reminderDate == nil ? view.safeAreaLayoutGuide.topAnchor : dateHeading.bottomAnchor, constant: 4)
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(updatePlayback), name: SpeechReader.changed, object: nil)
         playback.addInteraction(UILargeContentViewerInteraction())
@@ -364,7 +387,7 @@ final class TextScreen: UIViewController {
             if SpeechPreferences().cloudSelected, let (book, _) = ElevenBookmark.load(), book.title == reading.name {
                 resumable = book.parts == ElevenText.chunks(ElevenText.clean(speechText)) || book.parts.joined(separator: "\n\n") == speechText
             } else { resumable = false }
-            label = resumable ? "Wznów czytanie" : "Czytaj na głos"
+            label = resumable ? "Wznów czytanie" : (reminderDate == nil ? "Czytaj na głos" : "Słuchaj")
         case .preparing: label = "Przygotowywanie mowy…"
         case .paused: label = "Wznów czytanie"
         case .speaking: label = "Wstrzymaj czytanie"
@@ -443,7 +466,8 @@ final class TextScreen: UIViewController {
             firstOpen = false
             textView.scrollRangeToVisible(NSRange(location: 0, length: 0))
             if presentedViewController == nil {
-                UIAccessibility.post(notification: .screenChanged, argument: play.isEnabled ? play : halt)
+                let focus: UIView = reminderDate != nil ? dateHeading : (play.isEnabled ? play : halt)
+                UIAccessibility.post(notification: .screenChanged, argument: focus)
             }
         }
     }
@@ -476,6 +500,10 @@ final class TextScreen: UIViewController {
         for verse in reading.verses {
             output.addAttribute(.foregroundColor, value: BookStyle.accent,
                                 range: NSRange(location: verse.offset, length: String(verse.number).utf16.count))
+        }
+        if let reminderDate {
+            let prefix = reminderDate.title + "\n\n"
+            if output.string.hasPrefix(prefix) { output.deleteCharacters(in: NSRange(location: 0, length: prefix.utf16.count)) }
         }
         textView.attributedText = output
         if NSMaxRange(selection) <= output.length { textView.selectedRange = selection }

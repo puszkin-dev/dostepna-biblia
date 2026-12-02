@@ -1,7 +1,95 @@
 import XCTest
+import UserNotifications
+import UIKit
 @testable import DostepnaBiblia
 
 final class ReadingsTests: XCTestCase {
+    @MainActor func testWczorajszePrzypomnienieZInnejKartyOtwieraDzisiaj() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0.delegate as? BibleScene }.first)
+        let tabs = try XCTUnwrap(scene.window?.rootViewController as? BibleTabs)
+        let previousTab = tabs.selectedIndex
+        let navigation = try XCTUnwrap(tabs.viewControllers?.first as? UINavigationController)
+        let previousStack = navigation.viewControllers
+        let today = ReadingDate()
+        let url = BibleService.cacheURL
+        let original = try? Data(contentsOf: url)
+        defer {
+            if let original { try? original.write(to: url, options: .atomic) }
+            else { try? FileManager.default.removeItem(at: url) }
+            navigation.setViewControllers(previousStack, animated: false)
+            tabs.selectedIndex = previousTab
+        }
+        let reading = Reading(name: "\(today.iso) - Cała liturgia", text: today.title + "\n\nPsalm i Ewangelia")
+        try JSONEncoder().encode(reading).write(to: url, options: .atomic)
+        tabs.selectedIndex = 3
+        let yesterday = try XCTUnwrap(ReadingDate.calendar.date(byAdding: .day, value: -1, to: Date()))
+        scene.openDailyLiturgy(deliveredAt: yesterday)
+        for _ in 0..<50 where !(navigation.topViewController is TextScreen) {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTAssertEqual(tabs.selectedIndex, 0)
+        let reader = try XCTUnwrap(navigation.topViewController as? TextScreen)
+        XCTAssertEqual(reader.reminderDate, today)
+        XCTAssertFalse(reader.resumeOnOpen)
+        scene.openDailyLiturgy(deliveredAt: yesterday)
+        XCTAssertTrue(reader === navigation.topViewController)
+    }
+
+    @MainActor func testSystemZastepujeIAnulujeWpisPoUdzieleniuZgody() async throws {
+        let center = UNUserNotificationCenter.current()
+        let authorization = await center.notificationSettings().authorizationStatus
+        try XCTSkipUnless(authorization == .authorized, "Ta próba nie prosi o zgodę za użytkownika.")
+        let reminder = LiturgyReminder.shared
+        let previous = await reminder.state(), previousMinute = reminder.preferredMinute
+        addTeardownBlock { @MainActor in
+            reminder.cancel()
+            try await reminder.changeTime(to: previousMinute)
+            if previous.enabled { try await reminder.enable() }
+        }
+        try await reminder.enable()
+        for value in [13 * 60 + 15, 21 * 60 + 45] {
+            try await reminder.changeTime(to: value)
+            let requests = await center.pendingNotificationRequests().filter { $0.identifier == LiturgyReminder.identifier }
+            XCTAssertEqual(requests.count, 1)
+            let trigger = try XCTUnwrap(requests.first?.trigger as? UNCalendarNotificationTrigger)
+            XCTAssertEqual(trigger.dateComponents.hour, value / 60)
+            XCTAssertEqual(trigger.dateComponents.minute, value % 60)
+        }
+        reminder.cancel()
+        let state = await reminder.state()
+        XCTAssertFalse(state.enabled)
+    }
+
+    @MainActor func testJednoLokalnePrzypomnienieNaKazdaGodzine() throws {
+        for value in [0, 7 * 60 + 30, 12 * 60, 1439] {
+            let request = try LiturgyReminder.request(for: value)
+            let trigger = try XCTUnwrap(request.trigger as? UNCalendarNotificationTrigger)
+            XCTAssertEqual(request.identifier, LiturgyReminder.identifier)
+            XCTAssertTrue(trigger.repeats)
+            XCTAssertEqual(trigger.dateComponents, DateComponents(hour: value / 60, minute: value % 60))
+            XCTAssertNotNil(trigger.nextTriggerDate())
+            XCTAssertEqual(request.content.title, "Liturgia na dziś")
+        }
+        XCTAssertThrowsError(try LiturgyReminder.request(for: -1))
+        XCTAssertThrowsError(try LiturgyReminder.request(for: 1440))
+    }
+
+    @MainActor func testPrzypomnienieNiePokazujeWczorajAniSamegoPsalmu() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let now = Date()
+        let today = ReadingDate(now)
+        let yesterday = ReadingDate(try XCTUnwrap(ReadingDate.calendar.date(byAdding: .day, value: -1, to: now)))
+        XCTAssertNil(BibleService.cached(for: today, at: url))
+        for (day, part) in [(yesterday, Part.all), (today, .psalm), (today, .all)] {
+            let value = Reading(name: "\(day.iso) - \(part.rawValue)", text: "Czytania")
+            try JSONEncoder().encode(value).write(to: url)
+            XCTAssertEqual(BibleService.cached(for: today, at: url), day == today && part == .all ? value : nil)
+        }
+        try Data([0xff]).write(to: url)
+        XCTAssertNil(BibleService.cached(for: today, at: url))
+    }
+
     @MainActor func testSpoznioneSluchaniePoZmianieKartyLubWyboru() async {
         final class Form: FormScreen {
             var finished: (() -> Void)?
@@ -31,6 +119,28 @@ final class ReadingsTests: XCTestCase {
         XCTAssertEqual(file.lastPathComponent, "Rozdział 1-2.txt")
         XCTAssertEqual(try Data(contentsOf: file), Data(value.text.utf8))
         XCTAssertThrowsError(try value.writeTXT(in: file))
+    }
+
+    func testBrakSieciPonowienieIPotemOdczytBezSieci() async throws {
+        let day = ReadingDate()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let offline = BibleService { _ in throw URLError(.notConnectedToInternet) }
+        do {
+            _ = try await offline.reminderReading(for: day, at: url)
+            XCTFail("Brak sieci i zapisu musi pozwolić użytkownikowi ponowić próbę.")
+        } catch { XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet) }
+        let online = BibleService { address in
+            if address.path.contains("wp-json") {
+                let path = day.iso.replacingOccurrences(of: "-", with: "/")
+                return try JSONSerialization.data(withJSONObject: [String(day.day): ["url": "https://twojabiblia.pl/czytanie/\(path)/tekst/"]])
+            }
+            return Data("<div itemprop='text'><p>PSALM</p><p>Psalm</p><p>EWANGELIA</p><p>Słowo</p></div>".utf8)
+        }
+        let value = try await online.reminderReading(for: day, at: url)
+        let fromDisk = try await offline.reminderReading(for: day, at: url)
+        XCTAssertEqual(fromDisk, value)
+        XCTAssertTrue(fromDisk.text.hasPrefix(day.title))
     }
 
     @MainActor func testSuwakBezMenu() {

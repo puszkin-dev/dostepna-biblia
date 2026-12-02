@@ -110,6 +110,12 @@ final class SettingsScreen: FormScreen {
         }
         continueBook.accessibilityIdentifier = "wznowOstatniaSesje"
         continueBook.accessibilityLabel = "Wznów ostatnie czytanie Eleven Labs"
+        heading("Powiadomienia", in: fields)
+        button("Przypomnienie o liturgii") { [weak self] in
+            let settings = ReminderSettings()
+            settings.title = "Przypomnienie o liturgii"
+            self?.navigationController?.pushViewController(settings, animated: !UIAccessibility.isReduceMotionEnabled)
+        }
         heading("Wygląd i dostępność", in: fields)
         button(ReadingSize.settingName) { [weak self] in self?.openSettings() }
         heading("O programie", in: fields)

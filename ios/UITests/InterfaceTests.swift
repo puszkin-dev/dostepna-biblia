@@ -22,6 +22,35 @@ final class InterfaceTests: XCTestCase {
         app.tabBars.buttons[name].tap()
     }
 
+    #if targetEnvironment(simulator)
+    func testOdmowaPrzypomnieniaNieBlokujeAplikacji() throws {
+        let appearance = XCUIDevice.shared.appearance
+        defer { XCUIDevice.shared.appearance = appearance }
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launch()
+        selectTab("Ustawienia")
+        app.buttons["Przypomnienie o liturgii"].tap()
+        let toggle = app.switches["Codzienne przypomnienie o liturgii"]
+        XCTAssertEqual(app.pickerWheels.allElementsBoundByIndex.map(\.label), ["Godzina", "Minuta"])
+        XCTAssertLessThanOrEqual(toggle.frame.maxX, app.windows.firstMatch.frame.maxX - 18)
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.tap()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let deny = springboard.alerts.buttons.matching(NSPredicate(format: "label IN %@",
+            ["Nie pozwalaj", "Nie zezwalaj", "Don’t Allow", "Don't Allow"])).firstMatch
+        if deny.waitForExistence(timeout: 4) { deny.tap() }
+        XCTAssertTrue(app.buttons["Otwórz ustawienia powiadomień"].waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Przypomnienie — brak zgody"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        selectTab("Liturgia")
+        XCTAssertTrue(app.buttons["Czytaj"].exists)
+    }
+    #endif
+
     private func result() throws -> XCUIElement {
         let field = app.textViews["tekstWyniku"]
         XCTAssertTrue(field.waitForExistence(timeout: 40), app.debugDescription)

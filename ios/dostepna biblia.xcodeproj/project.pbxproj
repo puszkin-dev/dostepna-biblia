@@ -32,6 +32,7 @@
 		B14AC5B9F03EA097F2BE19F8 /* VisualTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEB40FEB9993A07192B1552D /* VisualTests.swift */; };
 		D03C747B491597CA616E9A80 /* Licencja-SwiftSoup.txt in Resources */ = {isa = PBXBuildFile; fileRef = 11B7B952BAE9A1B5141E0AC6 /* Licencja-SwiftSoup.txt */; };
 		E4CD7A78E9ECF5E4D8E63C82 /* ReadingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F770651A374EF7F987008A0C /* ReadingsTests.swift */; };
+		FA7651CD779356AB3F745F02 /* LiturgyReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22E7D0443B42510C8E3C021 /* LiturgyReminder.swift */; };
 		FD0AB9A53F18BAE40C90F3DA /* ElevenAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F4B52BAAFA39102B62674BB /* ElevenAudio.swift */; };
 /* End PBXBuildFile section */
 
@@ -76,6 +77,7 @@
 		9CF81A2D174F10B9695C604F /* OtherScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OtherScreens.swift; sourceTree = "<group>"; };
 		ADA0B59F5E4BAD923BCC440F /* Application.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Application.swift; sourceTree = "<group>"; };
 		B7C122E2A55A0DA384DB2BDE /* Build.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Build.xcconfig; sourceTree = "<group>"; };
+		C22E7D0443B42510C8E3C021 /* LiturgyReminder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiturgyReminder.swift; sourceTree = "<group>"; };
 		C32DEF84D41695AF1A64A357 /* ElevenPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElevenPlayback.swift; sourceTree = "<group>"; };
 		C4516FBED7020A57D26A0BB5 /* SourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceTests.swift; sourceTree = "<group>"; };
 		C8F2B0001DB1F16864BE701A /* SettingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsScreen.swift; sourceTree = "<group>"; };
@@ -167,6 +169,7 @@
 				3C5ED7B9CE0721789AD630B8 /* ElevenService.swift */,
 				19D580C67E3BDD0D8488BA38 /* FormScreen.swift */,
 				11B7B952BAE9A1B5141E0AC6 /* Licencja-SwiftSoup.txt */,
+				C22E7D0443B42510C8E3C021 /* LiturgyReminder.swift */,
 				2FB691050DBCF48D9B973E8F /* LiturgyScreen.swift */,
 				9CF81A2D174F10B9695C604F /* OtherScreens.swift */,
 				4A1316139FECFEF26EE18F46 /* PrivacyInfo.xcprivacy */,
@@ -322,6 +325,7 @@
 				922BCB92284EB0A246166F27 /* ElevenPlayback.swift in Sources */,
 				05B66BC751BCBE0033C00E0C /* ElevenService.swift in Sources */,
 				36F11E6BED29A7C928F67056 /* FormScreen.swift in Sources */,
+				FA7651CD779356AB3F745F02 /* LiturgyReminder.swift in Sources */,
 				4956E85D7EC549ADB590DE2E /* LiturgyScreen.swift in Sources */,
 				3DE8BD1728B558EC9FA761B7 /* OtherScreens.swift in Sources */,
 				A26B2B9EF9C35D9DF3158527 /* Readings.swift in Sources */,

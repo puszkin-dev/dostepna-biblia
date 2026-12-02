@@ -34,6 +34,12 @@ Przycisk „Czytaj wszystkie wyniki” w prawym górnym rogu listy otwiera tekst
 
 **Czytanie i zapis.** Ekran tekstu jest tylko do odczytu. Możesz czytać ciągiem, korzystać z pokrętła VoiceOver lub zaznaczyć i skopiować fragment systemową funkcją tekstu. „Zapisz do TXT” otwiera systemowy wybór miejsca w Plikach. Plik jest w UTF-8 i pozostaje dostępny bez internetu. Do pobierania nowych tekstów niezbędne jest połączenie z TwojaBiblia.pl. Nie ma konta, reklam, lokalnej bazy całego przekładu ani ustawień wymagających włączenia dostępności w samej aplikacji.
 
+## Codzienne przypomnienie o liturgii
+
+W karcie **Ustawienia** otwórz **Przypomnienie o liturgii**. Przełącznik jest początkowo wyłączony. Dopiero jego włączenie powoduje pytanie iPhone’a o zgodę. Możesz osobno ustawić godzinę i minutę — VoiceOver zmienia każdą wartość przesunięciem w górę lub w dół. Zmiana godziny zastępuje poprzednią, a wyłączenie usuwa przypomnienie. Jeśli odmówisz zgody, możesz później użyć przycisku „Otwórz ustawienia powiadomień”.
+
+iPhone sam przypomina według swojego czasu lokalnego, również bez internetu. Aktywny tryb skupienia może odroczyć pokazanie banera. Stuknięcie otwiera pełną liturgię **dnia otwarcia**, nie dnia dostarczenia. Jeśli jej tekst zachował się na telefonie, nie potrzeba połączenia; w przeciwnym razie aplikacja pobiera czytania. Przy błędzie wybierz „Spróbuj ponownie”. Nagłówek podaje datę, a przycisk „Słuchaj” uruchamia mowę wyłącznie na żądanie.
+
 ## Kompilacja i dystrybucja
 
 Otwórz `ios/dostepna biblia.xcodeproj`, wybierz schemat „dostepna biblia” i podłączonego iPhone’a. Zależność SwiftSoup jest przypięta w Package.resolved, nie trzeba regenerować projektu. Minimalna wersja to iOS 17; próby sterowanej mowy korzystają z Xcode i iOS 27. Po zmianie project.yml w katalogu ios wykonaj `xcodegen generate` i dołącz zaktualizowany projekt Xcode. XCTest zawiera oddzielne testy parserów, integracji z serwisem oraz interfejsu. Testy żywego źródła zależą od dostępności i limitów pobrań. Na Windowsie zgodność katalogu z oryginałem sprawdza `python -m pytest ios/Sprawdzenia`.

@@ -4,6 +4,121 @@ import XCTest
 @available(iOS 27.0, *)
 @MainActor
 final class VoiceOverTests: XCTestCase {
+    func testPrawdziwePrzypomnienieOtwieraDzisiejszaLiturgie() throws {
+        try sprawdzPrzypomnienie(zamknijAplikacje: true)
+    }
+
+    func testPrawdziwePrzypomnienieWracaZInnejKarty() throws {
+        try sprawdzPrzypomnienie(zamknijAplikacje: false)
+    }
+
+    private func sprawdzPrzypomnienie(zamknijAplikacje: Bool) throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(pl)", "-AppleLocale", "pl_PL", "-silnikEleven", "NO"]
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let vo = XCUIDevice.shared.voiceOverService
+        let initiallyVO = vo.isEnabled
+        if initiallyVO { try vo.disable() }
+        addTeardownBlock { @MainActor in
+            if initiallyVO && !vo.isEnabled { try? vo.enable() }
+            if !initiallyVO && vo.isEnabled { try? vo.disable() }
+        }
+        app.launch()
+        let toggle = app.switches["Codzienne przypomnienie o liturgii"]
+        let hour = app.pickerWheels["Godzina"], minute = app.pickerWheels["Minuta"]
+        func settings() {
+            app.tabBars.buttons["Ustawienia"].tap()
+            if !toggle.exists { app.buttons["Przypomnienie o liturgii"].tap() }
+        }
+        settings()
+        func number(_ wheel: XCUIElement) -> String {
+            String((wheel.value as? String ?? "").prefix(2))
+        }
+        let oldHour = number(hour), oldMinute = number(minute)
+        let initiallyEnabled = toggle.value as? String == "1"
+        addTeardownBlock { @MainActor in
+            if vo.isEnabled { try? vo.disable() }
+            if app.state != .runningForeground { app.activate() }
+            settings()
+            if (toggle.value as? String == "1") != initiallyEnabled { toggle.tap() }
+            hour.adjust(toPickerWheelValue: oldHour)
+            minute.adjust(toPickerWheelValue: oldMinute)
+        }
+        if !initiallyEnabled {
+            toggle.tap()
+            let allow = system.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Pozwalaj", "Zezwalaj", "Zezwól", "Allow"])).firstMatch
+            if allow.waitForExistence(timeout: 3) { allow.tap() }
+            XCTAssertEqual(toggle.value as? String, "1")
+        }
+        let calendar = Calendar.current
+        let targetDate = try XCTUnwrap(calendar.dateInterval(of: .minute, for: Date().addingTimeInterval(95))?.start)
+        let target = calendar.dateComponents([.hour, .minute], from: targetDate)
+        let h = try XCTUnwrap(target.hour), m = try XCTUnwrap(target.minute)
+        hour.adjust(toPickerWheelValue: String(format: "%02d", h))
+        minute.adjust(toPickerWheelValue: String(format: "%02d", m))
+        XCTAssertEqual(number(hour), String(format: "%02d", h))
+        XCTAssertEqual(number(minute), String(format: "%02d", m))
+        let scheduled = String(format: "Codziennie o %02d:%02d.", h, m)
+        XCTAssertTrue(app.staticTexts[scheduled].waitForExistence(timeout: 8), scheduled)
+        try vo.enable()
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        hour.coordinate(withNormalizedOffset: center).tap()
+        let hourSpeech = try vo.currentSpeech().utterance
+        let minuteSpeech = try vo.moveForward().utterance
+        XCTAssertTrue(hourSpeech.contains("Godzina"), hourSpeech)
+        XCTAssertTrue(minuteSpeech.contains("Minuta"), minuteSpeech)
+        try vo.disable()
+        // Ekran początkowy prywatnego telefonu może zgasnąć przed banerem.
+        // Przechodzimy na niego krótko przed terminem, bez zmieniania autoblokady.
+        let leaveAt = targetDate.addingTimeInterval(-15)
+        while Date() < leaveAt { RunLoop.current.run(until: min(leaveAt, Date().addingTimeInterval(1))) }
+        if zamknijAplikacje {
+            app.terminate()
+        } else {
+            app.tabBars.buttons["Wyszukaj"].tap()
+            XCUIDevice.shared.press(.home)
+        }
+        if !zamknijAplikacje { try vo.enable() }
+        let history = system.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Liturgia na dziś", "Otwórz dzisiejsze")).firstMatch
+        if !history.waitForExistence(timeout: 38) {
+            if vo.isEnabled { try vo.disable() }
+            let top = system.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.008))
+            let bottom = system.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.85))
+            top.press(forDuration: 0.1, thenDragTo: bottom)
+            if !zamknijAplikacje { try vo.enable() }
+        }
+        XCTAssertTrue(history.waitForExistence(timeout: 7), "Nie znaleziono przypomnienia Biblii.")
+        history.coordinate(withNormalizedOffset: center).tap()
+        if !zamknijAplikacje && app.state != .runningForeground {
+            system.coordinate(withNormalizedOffset: center).doubleTap()
+        }
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 12), "Stuknięcie nie otworzyło aplikacji.")
+        let heading = app.staticTexts["dataPrzypomnienia"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 40), app.debugDescription)
+        let expected = heading.label
+        if zamknijAplikacje {
+            XCTAssertTrue(app.buttons["Słuchaj"].exists)
+            XCTAssertFalse(app.buttons["Wstrzymaj czytanie"].exists)
+            return
+        }
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (try? vo.currentSpeech().utterance.localizedCaseInsensitiveContains(expected)) == true
+        }, object: nil)
+        let outcome = XCTWaiter.wait(for: [focused], timeout: 7)
+        let actual = try vo.currentSpeech().utterance
+        XCTAssertEqual(outcome, .completed, actual)
+        let spoken = try vo.moveForward().utterance
+        XCTAssertTrue(spoken.contains("Słuchaj"), spoken)
+        print("Po przypomnieniu: " + actual + "; następny gest: " + spoken)
+        XCTAssertFalse(app.buttons["Wstrzymaj czytanie"].exists)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "Liturgia po przypomnieniu"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     func testJudaszDwieAkcjeIPowrot() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
