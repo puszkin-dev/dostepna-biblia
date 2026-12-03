@@ -77,3 +77,5 @@ Zakres R-034 obejmuje cały przyrost od Windows 1.1.3: układ i akcje kart, pami
 R-035 — Sprawdzić stan gałęzi i zawartość Androida. Na iOS przy każdym trafieniu wyszukiwania udostępnić dwie jawne akcje: „Czytaj cały rozdział” i „Posłuchaj całego rozdziału”. Zachować frazę, stronę i miejsce po powrocie, odczyt i eksport dotychczasowych wyników, dostępność oraz numer 1.0 (4). Sprawdzić różne rozdziały dla frazy „judasz”.
 
 R-036 — Dobrowolne codzienne przypomnienie lokalne o liturgii. Domyślnie wyłączone, zgoda po włączeniu, dostępny wybór godziny i minuty w czasie lokalnym, zmiana bez duplikatów, anulowanie i obsługa odmowy. Stuknięcie otwiera całą liturgię dnia otwarcia, także przy zimnym starcie; fokus na dacie, mowa wyłącznie na żądanie. Czytania z lokalnego zapisu lub sieci, z możliwością ponowienia. Sprawdzić na iPhonie, bez usług push i zmiany numeru.
+
+Dopisek do R-005, R-007 i R-009: opisać faktyczny czytnik internetowy i prawa beneficjenta (w tym Marrakesz), uaktualnić strony i stosowne pola Apple, rozdzielić podstawę lokalnego prawa od regulaminu źródeł oraz sprawdzić klasyfikacje oficjalnych wydań.

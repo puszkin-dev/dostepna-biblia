@@ -49,3 +49,5 @@ Właściciel ręcznie podniósł na Macu wspólny licznik z 3 do 4. Bieżąca we
 Właściciel podniósł na Macu numer kompilacji z 4 do 5. Bieżąca wersja to 1.0 (5). Xcode potwierdził wartości dla wszystkich trzech targetów w Debug i Release. Bez zmiany kodu aplikacji, archiwizacji ani wysyłki do Apple; testy R-035 dotyczą buildu 4.
 
 03.12.2026 — R-036: lokalny harmonogram i ekran ustawień, otwarcie pełnej liturgii z obu stanów aplikacji, pamięć czytań i ponowienie. Odbiór fizycznych banerów, gestu do „Słuchaj”, osobnych regulacji, testy małego ekranu i odmowy. Szczegółowe wyniki, ograniczenia i stan końcowy urządzenia w FINAL_REPORT.md. Release 1.0 (5), bez wysyłki.
+
+03.12.2026 — R-005, R-007 i R-009: obie strony opublikowano i potwierdzono identyczny odczyt HTTPS. Zapisano i odczytano cztery pola Apple: polski opis sklepu, opis beta i notatki obu recenzji. App Privacy: po ponownym wejściu widoczne dwie robocze kategorie, bez publikacji. Próba zapisu wieku odrzucona z powodu jednego brakującego deskryptora. Uzasadnienie, porównanie oficjalnych wydań, źródła i ograniczenia: docs/Formularze-Apple.md. Kod i build 1.0 (6) bez zmian.
