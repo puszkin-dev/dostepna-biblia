@@ -134,7 +134,7 @@ final class LiturgyScreen: FormScreen {
         }
         button("Czytaj") { [weak self] in self?.load(.read) }
         button("Posłuchaj") { [weak self] in self?.load(.listen) }
-        button("Zapisz do TXT") { [weak self] in self?.load(.save) }
+        button("Zapisz do pliku tekstowego") { [weak self] in self?.load(.save) }
         reopen = button("Otwórz pobrany tekst") { [weak self] in self?.openReading() }
     }
 

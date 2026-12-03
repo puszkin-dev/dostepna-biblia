@@ -1,9 +1,5 @@
-Nowość: codzienne przypomnienie o liturgii
+Wyszukiwanie i zapisywanie tekstu
 
-1. W karcie „Ustawienia” otwórzcie „Przypomnienie o liturgii”. Na początku jest wyłączone. Włączcie je i pozwólcie aplikacji na powiadomienia, jeśli iPhone o to zapyta. Na próbę ustawcie porę za dwie minuty. Z VoiceOver godzinę i minutę zmieniacie osobno, przesuwając palcem w górę lub w dół.
+Wyszukaj „judasz”. Na liście przeczytaj znaleziony fragment, a potem wybierz „Czytaj cały rozdział” lub „Posłuchaj całego rozdziału”. Po powrocie sprawdź, czy jesteś przy tym samym wyniku. Nie ma już osobnego przycisku do odczytu całej listy.
 
-2. Przejdźcie na kartę „Wyszukaj”, a potem wróćcie na ekran początkowy iPhone’a. Gdy pojawi się „Liturgia na dziś”, otwórzcie powiadomienie. Powinna się otworzyć cała dzisiejsza liturgia. VoiceOver powinien najpierw przeczytać datę, a po jednym przesunięciu w prawo – „Słuchaj, przycisk”. Lektor ma zacząć czytać dopiero po naciśnięciu „Słuchaj”. Jeśli korzystacie z trybu skupienia, baner może pojawić się później.
-
-3. Zmieńcie porę przypomnienia. Ma przyjść tylko o nowej godzinie, nie o obu. Możecie tym razem całkowicie zamknąć aplikację i sprawdzić, czy powiadomienie nadal otworzy czytania. Po wyłączeniu przypomnienia kolejne nie powinno już przyjść.
-
-Jeśli otworzycie wczorajsze powiadomienie dopiero dzisiaj, sprawdźcie datę: mają się pokazać dzisiejsze czytania, nie wczorajsze.
+Aby zapisać fragmenty, wróć do formularza wyszukiwania i wybierz „Zapisz do pliku tekstowego”. Sprawdź również drugą stronę wyników: zapisany plik powinien zawierać tylko bieżącą stronę. Ta sama nazwa przycisku obowiązuje przy zapisie liturgii, cytatu i rozdziału Biblii.

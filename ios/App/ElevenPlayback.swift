@@ -25,10 +25,15 @@ struct ElevenBookmark: Codable {
         return url
     }
     static func load() -> (ElevenBookmark, Cursor)? {
-        guard let dir = try? directory(),
-              let data = try? Data(contentsOf: dir.appendingPathComponent("sesja.json")),
+        guard let dir = try? directory() else { return nil }
+        return load(from: dir)
+    }
+    static func load(from dir: URL) -> (ElevenBookmark, Cursor)? {
+        guard let data = try? Data(contentsOf: dir.appendingPathComponent("sesja.json")),
               let book = try? JSONDecoder().decode(Self.self, from: data),
-              book.model == ElevenNetwork.model, !book.parts.isEmpty else { return nil }
+              book.model == ElevenNetwork.model, !book.parts.isEmpty,
+              // Stare zestawienia zawierały wpisaną frazę; nie wznawiamy ich nawet z ustawień.
+              !book.title.hasPrefix("Wyniki wyszukiwania - strona ") else { return nil }
         if let bytes = try? Data(contentsOf: dir.appendingPathComponent("miejsce.json")),
            let point = try? JSONDecoder().decode(Cursor.self, from: bytes),
            point.id == book.id, book.parts.indices.contains(point.index), point.seconds.isFinite, point.seconds >= 0 {

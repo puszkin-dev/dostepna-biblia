@@ -33,7 +33,7 @@ final class BibleScreen: FormScreen {
         }
         read = button("Czytaj") { [weak self] in self?.load(.read) }
         listen = button("Posłuchaj") { [weak self] in self?.load(.listen) }
-        save = button("Zapisz do TXT") { [weak self] in self?.load(.save) }
+        save = button("Zapisz do pliku tekstowego") { [weak self] in self?.load(.save) }
         retry = button("Pobierz listę rozdziałów ponownie") { [weak self] in self?.loadChapters() }
     }
 
@@ -101,7 +101,7 @@ final class QuoteScreen: FormScreen {
         }
         draw = button("Losuj cytat") { [weak self] in self?.load() }
         reopen = button("Otwórz wylosowany cytat") { [weak self] in self?.openReading() }
-        save = button("Zapisz do TXT") { [weak self] in
+        save = button("Zapisz do pliku tekstowego") { [weak self] in
             if let self, let reading { export(reading) }
         }
         back = button("Powrót") { [weak self] in
@@ -170,7 +170,7 @@ final class SearchScreen: FormScreen, UITextFieldDelegate {
             guard let self, let url = page?.next else { return }
             load(phrase, url, number + 1)
         }
-        save = button("Zapisz do TXT") { [weak self] in
+        save = button("Zapisz do pliku tekstowego") { [weak self] in
             if let self, let reading { export(reading) }
         }
     }
@@ -182,11 +182,10 @@ final class SearchScreen: FormScreen, UITextFieldDelegate {
     }
     func textFieldShouldReturn(_ textField: UITextField) -> Bool { firstPage(); return false }
     override func openReading(listen: Bool = false) {
-        guard let page, let reading else { return }
+        guard let page, !page.items.isEmpty else { return }
         let list = SearchResultsScreen()
         list.title = "Wyniki dla: „\(phrase)” — strona \(number)"
         list.hits = page.items
-        list.summary = reading
         navigationController?.pushViewController(list, animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
@@ -212,17 +211,12 @@ final class SearchScreen: FormScreen, UITextFieldDelegate {
 /// Każde trafienie ma własne akcje; powrót z czytnika zachowuje listę i jej przewinięcie.
 final class SearchResultsScreen: FormScreen {
     var hits: [SearchHit] = []
-    var summary: Reading?
     private var chapterCache: [SearchHit.Chapter: [Reading]] = [:]
     private weak var returnFocus: UIButton?
 
     override func configure() {
         choices.isHidden = true
         navigationItem.title = "Wyniki"
-        let allResults = UIBarButtonItem(image: UIImage(systemName: "doc.plaintext"), style: .plain,
-                                         target: self, action: #selector(openSummary))
-        allResults.accessibilityLabel = "Czytaj wszystkie wyniki"
-        navigationItem.rightBarButtonItem = allResults
         for (index, hit) in hits.enumerated() {
             let card = UIStackView()
             card.axis = .vertical
@@ -260,12 +254,6 @@ final class SearchResultsScreen: FormScreen {
                 control.addAction(UIAction { [weak self, weak control] _ in self?.returnFocus = control }, for: .touchUpInside)
             }
         }
-    }
-
-    @objc private func openSummary() {
-        guard let summary else { return }
-        returnFocus = nil
-        display(summary)
     }
 
     private func open(_ hit: SearchHit, action: ReadingAction) {

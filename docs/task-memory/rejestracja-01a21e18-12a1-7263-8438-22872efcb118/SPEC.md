@@ -81,3 +81,5 @@ R-036 — Dobrowolne codzienne przypomnienie lokalne o liturgii. Domyślnie wył
 Dopisek do R-005, R-007 i R-009: opisać faktyczny czytnik internetowy i prawa beneficjenta (w tym Marrakesz), uaktualnić strony i stosowne pola Apple, rozdzielić podstawę lokalnego prawa od regulaminu źródeł oraz sprawdzić klasyfikacje oficjalnych wydań.
 
 R-037 — Bezpłatne pobranie i funkcje, brak zakupów i subskrypcji w aplikacji, bez reklam teraz i w przyszłości. Cena zero we wszystkich cennikach, rzetelna informacja o zewnętrznym Eleven Labs i oznaczenie obsługi VoiceOver dla iPhone’a.
+
+Dopisek R-035/R-007: usunąć zbiorczy czytnik wyników, zachować listę, per-wynikowe akcje, powrót, stronicowanie i eksport bieżącej strony. Zapewnić brak wznowienia starej zbiorczej sesji ElevenLabs. Wszystkie kontrolki eksportu iOS, także etykieta ikony czytnika: „Zapisz do pliku tekstowego”. Nie zmieniać deklaracji przypiętego buildu 6 na podstawie nowszego kodu.

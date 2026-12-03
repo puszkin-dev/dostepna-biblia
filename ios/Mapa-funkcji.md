@@ -67,7 +67,7 @@ Na prośbę użytkowników osobno sprawdzono Android 0.1 (4a7294c). W tej gałę
 |---|---|---|
 | Dwie akcje przy każdym trafieniu | Osobne, pełne nazwy pod fragmentem, kontekst księgi i pozycji w VoiceOver. Nieprawidłowy odnośnik nie psuje innych wyników ani eksportu. | Dane kontrolne: odnośniki względne, absolutne, nieprawidłowe, powtórzone; rzeczywiste trafienia „judasz”. |
 | Właściwy rozdział i powrót | Wspólny czytnik i lektor; strona listy i miejsce zostają po cofnięciu. Pamięć pobranych rozdziałów w obrębie strony. Przy wspólnym adresie Rdz 49/50 dopasowanie według treści trafienia. | Test parsera i próba dwóch akcji z VoiceOver na iPhonie. |
-| Dotychczasowy tekst strony | „Czytaj wszystkie wyniki” otwiera pełny zestaw fragmentów. W formularzu pozostają nawigacja między stronami i TXT. | Próby otwarcia zestawienia i przejścia na następną stronę. |
+| Fragmenty i zapis strony | Fragmenty są na liście trafień, bez dodatkowego zbiorczego czytnika. Formularz udostępnia zmianę strony oraz „Zapisz do pliku tekstowego” dla całej bieżącej strony. | testWyszukiwanie; testJudaszDwieAkcjeIPowrot. |
 
 ## Codzienne przypomnienie o liturgii
 

@@ -155,6 +155,12 @@ final class VoiceOverTests: XCTestCase {
             XCTAssertTrue(text.waitForExistence(timeout: 35), app.debugDescription)
             XCTAssertTrue((text.value as? String)?.contains("Mateusza — rozdział \(chapter)") == true)
             XCTAssertTrue(app.buttons[action == "czytaj" ? "Czytaj na głos" : "Wstrzymaj czytanie"].waitForExistence(timeout: 6))
+            if action == "czytaj" {
+                let save = app.navigationBars.buttons["Zapisz do pliku tekstowego"]
+                save.coordinate(withNormalizedOffset: center).tap()
+                let label = try vo.currentSpeech().utterance
+                XCTAssertTrue(label.contains("Zapisz do pliku tekstowego") && label.localizedCaseInsensitiveContains("przycisk"), label)
+            }
             let back = app.navigationBars.buttons.firstMatch
             back.coordinate(withNormalizedOffset: center).tap()
             app.coordinate(withNormalizedOffset: center).doubleTap()

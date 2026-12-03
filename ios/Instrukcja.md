@@ -2,13 +2,13 @@
 
 Na dole jest pięć kart: Liturgia, Czytaj Biblię, Losuj cytat, Wyszukaj i Ustawienia. Przesunięciem jednym palcem w prawo lub lewo znajdź kartę, a dwukrotnym stuknięciem otwórz ją. Po powrocie na kartę pozostajesz w miejscu, w którym ją opuszczono.
 
-**Liturgia.** Miesiąc, dzień i rok to trzy osobne systemowe koła. Przesuwaj jednym palcem w górę lub w dół, aby zmienić wartość, a w prawo, aby przejść do następnej regulacji. Krótszy miesiąc skraca listę dni. Kolejny suwak wybiera część liturgii bez otwierania menu. „Czytaj” otwiera tekst. „Zapisz do TXT” działa również bez wcześniejszego czytania.
+**Liturgia.** Miesiąc, dzień i rok to trzy osobne systemowe koła. Przesuwaj jednym palcem w górę lub w dół, aby zmienić wartość, a w prawo, aby przejść do następnej regulacji. Krótszy miesiąc skraca listę dni. Kolejny suwak wybiera część liturgii bez otwierania menu. „Czytaj” otwiera tekst. „Zapisz do pliku tekstowego” działa również bez wcześniejszego czytania.
 
 **Boże Narodzenie i Wielka Sobota.** Na 25 grudnia otrzymasz Pasterkę, Mszę o świcie i Mszę w dzień. Nawet gdy wybierzesz sam psalm lub Ewangelię, przed tekstem znajdziesz nazwę Mszy. Brakujące czytania aplikacja dobiera z liturgia.wiara.pl. Gdy serwis nie odpowiada, dostępne teksty pozostają, a po nich przeczytasz, czego brakuje. W Wielką Sobotę najpierw pojawia się wyjaśnienie, a następnie czytania Wigilii Paschalnej, o ile zostały opublikowane. „Psalm” wybiera ponumerowane psalmy; czytania od trzeciego do ósmego znajdziesz w „Całej liturgii”.
 
 Przy systemowych rozmiarach tekstu z kategorii dostępności zamiast trzech kół obok siebie pojawiają się trzy suwaki jeden pod drugim. Kolejność i gesty VoiceOver pozostają takie same.
 
-**Czytaj Biblię.** Wyreguluj testament, księgę, a po pobraniu listy — rozdział. „0 — Wstęp” oznacza wprowadzenie do księgi. „Zapisz do TXT” zapisuje wybrany rozdział. Nie ma eksportu całej Biblii.
+**Czytaj Biblię.** Wyreguluj testament, księgę, a po pobraniu listy — rozdział. „0 — Wstęp” oznacza wprowadzenie do księgi. „Zapisz do pliku tekstowego” zapisuje wybrany rozdział. Nie ma eksportu całej Biblii.
 
 Gdy źródło podaje numery wersetów, w czytniku działa przycisk „Przejdź do wersetu”. Otwiera listę numerów z początkiem tekstu; wybranie wiersza przenosi do wskazanego miejsca bez ponownego pobierania. Wstępy bez numerowanych wersetów nie pokazują tego przycisku.
 
@@ -30,9 +30,9 @@ Gdy źródło podaje numery wersetów, w czytniku działa przycisk „Przejdź d
 
 **Wyszukaj.** Wpisz słowo lub frazę, po czym wybierz „Szukaj” na ekranie albo na klawiaturze. Każde trafienie ma nagłówek z księgą i rozdziałem, krótki fragment, a pod nim dwa przyciski. „Czytaj cały rozdział” otwiera cały rozdział bez uruchamiania lektora, a „Posłuchaj całego rozdziału” od razu go odczytuje wybranym głosem. Po cofnięciu wrócisz do tego samego wyniku. Kilka różnych fragmentów może prowadzić do jednego rozdziału. Jeśli serwis nie poda prawidłowego odnośnika, możesz nadal przeczytać znaleziony fragment.
 
-Przycisk „Czytaj wszystkie wyniki” w prawym górnym rogu listy otwiera tekst bieżącej strony do czytania, słuchania lub zapisania w całości. Wróć do formularza wyszukiwania, aby wybrać poprzednią lub następną stronę albo zapisać wyniki do TXT. Pusty wynik nie tworzy pliku.
+Fragmenty przeglądasz bezpośrednio na liście. Wróć do formularza wyszukiwania, aby wybrać poprzednią lub następną stronę albo użyć „Zapisz do pliku tekstowego”. Plik zawiera wszystkie fragmenty z bieżącej strony. Pusty wynik nie tworzy pliku.
 
-**Czytanie i zapis.** Ekran tekstu jest tylko do odczytu. Możesz czytać ciągiem, korzystać z pokrętła VoiceOver lub zaznaczyć i skopiować fragment systemową funkcją tekstu. „Zapisz do TXT” otwiera systemowy wybór miejsca w Plikach. Plik jest w UTF-8 i pozostaje dostępny bez internetu. Do pobierania nowych tekstów niezbędne jest połączenie z TwojaBiblia.pl. Nie ma konta, reklam, lokalnej bazy całego przekładu ani ustawień wymagających włączenia dostępności w samej aplikacji.
+**Czytanie i zapis.** Ekran tekstu jest tylko do odczytu. Możesz czytać ciągiem, korzystać z pokrętła VoiceOver lub zaznaczyć i skopiować fragment systemową funkcją tekstu. „Zapisz do pliku tekstowego” otwiera systemowy wybór miejsca w Plikach. Plik jest w UTF-8 i pozostaje dostępny bez internetu. Do pobierania nowych tekstów niezbędne jest połączenie z TwojaBiblia.pl. Nie ma konta, reklam, lokalnej bazy całego przekładu ani ustawień wymagających włączenia dostępności w samej aplikacji.
 
 ## Codzienne przypomnienie o liturgii
 

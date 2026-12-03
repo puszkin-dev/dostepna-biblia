@@ -278,6 +278,19 @@ final class ReadingsTests: XCTestCase {
         XCTAssertEqual(liturgy.speechText(readVerseNumbers: false), liturgy.text)
     }
 
+    func testWznowienieStarejListyNiePrzesylaFrazy() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let session = directory.appendingPathComponent("sesja.json")
+        for title in ["Psalm", "Wyniki wyszukiwania - strona 1", "Wyniki wyszukiwania - strona 12", "Mt 26"] {
+            let book = ElevenBookmark(id: UUID(), title: title, parts: ["Tekst"], voice: "głos", model: ElevenNetwork.model)
+            try JSONEncoder().encode(book).write(to: session)
+            let restored = ElevenBookmark.load(from: directory)?.0.title
+            XCTAssertEqual(restored, ["Psalm", "Mt 26"].contains(title) ? title : nil)
+        }
+    }
+
     func testKatalog() {
         XCTAssertEqual(Book.all.count, 73)
         XCTAssertEqual(Set(Book.all.map(\.code)).count, 73)

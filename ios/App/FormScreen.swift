@@ -130,7 +130,7 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
         appearance.baseForegroundColor = primary ? BookStyle.onAccent : BookStyle.accent
         appearance.titleLineBreakMode = .byWordWrapping
         let symbols = ["Czytaj": "book", "Posłuchaj": "speaker.wave.2", "Losuj cytat": "quote.bubble", "Szukaj": "magnifyingglass",
-                       "Zapisz do TXT": "square.and.arrow.down"]
+                       "Zapisz do pliku tekstowego": "square.and.arrow.down"]
         appearance.title = title
         appearance.cornerStyle = .medium
         let button = UIButton(configuration: appearance, primaryAction: UIAction { _ in action() })
@@ -296,7 +296,7 @@ final class TextScreen: UIViewController {
         super.viewDidLoad()
         title = "Tekst"
         let saveItem = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.down"), style: .plain, target: self, action: #selector(save))
-        saveItem.accessibilityLabel = "Zapisz do TXT"
+        saveItem.accessibilityLabel = "Zapisz do pliku tekstowego"
         var items = [saveItem, BookStyle.settingsIcon(target: self, action: #selector(openSettings))]
         if !reading.verses.isEmpty {
             let verses = UIBarButtonItem(image: UIImage(systemName: "list.number"), style: .plain, target: self, action: #selector(openVerses))

@@ -6,4 +6,4 @@ Właściciel zapisu: 01a21e18-12a1-7263-8438-22872efcb118.
 
 Stan zadania: aktywne
 
-App Store 1.0, build 6; Polska i prawa zapisane. Cztery typy w szkicu: User ID, Product Interaction, Coarse Location i Search History (tylko wysłanie nagłówka przy generowaniu mowy całej strony wyników). Advertising Data i Audio Data nie są zaznaczone. Poprawiona publiczna polityka jest identyczna z kopią projektu po odczycie HTTPS. Nie publikowano etykiety, nie zmieniano wersji, nie wysyłano do recenzji. R-007 nadal do weryfikacji: brak wysyłania zdarzeń reklamowych nie rozstrzyga wykorzystania metadanych przez ElevenLabs.
+R-035 gotowe: usunięto zbiorczy odczyt i wznowienie takich starych sesji, zachowano eksport oraz obie akcje rozdziału; „Zapisz do pliku tekstowego” we wszystkich miejscach iOS. Sześć zaliczonych testów na iPhonie 17 Pro, w tym mowa VoiceOver i rzeczywiste zrzuty. R-007 pozostaje otwarte: istniejący build 6 w Apple nie został zastąpiony, jego szkic nadal obejmuje Search History; brak zbiorczego odczytu w nowym kodzie nie rozstrzyga wykorzystania innych metadanych przez ElevenLabs. Bez podbicia numeru, publikacji etykiety i wysyłki do recenzji.
