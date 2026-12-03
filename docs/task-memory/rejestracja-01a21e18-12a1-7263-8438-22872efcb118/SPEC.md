@@ -85,3 +85,5 @@ R-037 — Bezpłatne pobranie i funkcje, brak zakupów i subskrypcji w aplikacji
 Dopisek R-035/R-007: usunąć zbiorczy czytnik wyników, zachować listę, per-wynikowe akcje, powrót, stronicowanie i eksport bieżącej strony. Zapewnić brak wznowienia starej zbiorczej sesji ElevenLabs. Wszystkie kontrolki eksportu iOS, także etykieta ikony czytnika: „Zapisz do pliku tekstowego”. Nie zmieniać deklaracji przypiętego buildu 6 na podstawie nowszego kodu.
 
 R-007: zweryfikować model osobistego klucza BYOK na podstawie kodu, umowy podstawowej, zasad API, DPA, informacji o treningu, zasad Apple i faktycznych pól w portalu. Właściciel upoważnia do publikacji deklaracji oraz wysłania do App Review, wyłącznie po potwierdzeniu zgodności. Nie podmieniać ani nie przebudowywać buildu 7 i nie zmieniać grup.
+
+Dopisek R-007: rozstrzygnąć zakres definicji partnera na podstawie samodzielnych żądań HTTP, modelu własnego konta i porównania z ElevenLabsTTS-iOS, Diktat i Audissey. Nie wysyłać maili. Opublikować uzasadnioną deklarację, zgłosić tylko 1.0 (7) i odczytać stan.
