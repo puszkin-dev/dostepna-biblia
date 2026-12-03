@@ -1,28 +1,9 @@
-Nowość: rozdziały prosto z wyników wyszukiwania
+Nowość: codzienne przypomnienie o liturgii
 
-W karcie „Wyszukaj” wpiszcie „judasz”. Przy każdym fragmencie są „Czytaj cały rozdział” i „Posłuchaj całego rozdziału”. Spróbujcie pierwszego przycisku przy pierwszym wyniku: cały rozdział powinien otworzyć się po cichu. Wróćcie i wybierzcie „Posłuchaj całego rozdziału” przy innym wyniku: lektor ma czytać cały wskazany rozdział, nie tylko krótki cytat. Po cofnięciu powinniście wrócić w to samo miejsce. Przy VoiceOver zwróćcie uwagę, czy przycisk mówi, którego wyniku dotyczy.
+1. W karcie „Ustawienia” otwórzcie „Przypomnienie o liturgii”. Na początku jest wyłączone. Włączcie je i pozwólcie aplikacji na powiadomienia, jeśli iPhone o to zapyta. Na próbę ustawcie porę za dwie minuty. Z VoiceOver godzinę i minutę zmieniacie osobno, przesuwając palcem w górę lub w dół.
 
-Jeśli wolicie przeczytać lub zapisać same znalezione fragmenty, na górze listy macie „Czytaj wszystkie wyniki”.
+2. Przejdźcie na kartę „Wyszukaj”, a potem wróćcie na ekran początkowy iPhone’a. Gdy pojawi się „Liturgia na dziś”, otwórzcie powiadomienie. Powinna się otworzyć cała dzisiejsza liturgia. VoiceOver powinien najpierw przeczytać datę, a po jednym przesunięciu w prawo – „Słuchaj, przycisk”. Lektor ma zacząć czytać dopiero po naciśnięciu „Słuchaj”. Jeśli korzystacie z trybu skupienia, baner może pojawić się później.
 
-Z wcześniejszej wersji: co nowego w słuchaniu
+3. Zmieńcie porę przypomnienia. Ma przyjść tylko o nowej godzinie, nie o obu. Możecie tym razem całkowicie zamknąć aplikację i sprawdzić, czy powiadomienie nadal otworzy czytania. Po wyłączeniu przypomnienia kolejne nie powinno już przyjść.
 
-1. Na karcie „Liturgia” wybierzcie np. sam psalm i naciśnijcie „Posłuchaj”. Lektor powinien od razu czytać wybrany tekst. Sprawdźcie pauzę, wznowienie i zatrzymanie. Na karcie „Czytaj Biblię” zróbcie to samo z wybranym rozdziałem. Dla porównania zwykłe „Czytaj” nadal ma otwierać tekst po cichu.
-
-2. W Ustawieniach pod głośnością wyłączcie „Odczytuj numery wersetów” i posłuchajcie numerowanego rozdziału, nie wstępu. Lektor ma pomijać numery przed wersetami, ale nie liczby, które są częścią zdania. Numery na ekranie zostają. Zamknijcie aplikację i otwórzcie ponownie: wybór powinien zostać. Włączcie przełącznik, jeśli wolicie słuchać z numerami.
-
-3. Jeśli macie kilka silników, wybierzcie głos w jednym, przejdźcie do drugiego i wróćcie. Powinien czekać Wasz poprzedni głos. Przesuwanie regulacji Eleven Labs nie powinno niczego generować.
-
-Przy zgłoszeniu podajcie kartę, wybrany tekst i silnik. Jeśli problem dotyczy VoiceOver, dopiszcie, na czym stał fokus i co usłyszeliście.
-
-Z wcześniejszej wersji: świąteczne czytania. Na Boże Narodzenie są teraz teksty trzech Mszy, a w Wielką Sobotę można przeczytać Wigilię Paschalną. Nie trzeba czekać do świąt — wystarczy ustawić datę.
-
-1. Boże Narodzenie — 25 grudnia 2026
-Na suwaku „Część liturgii” wybierzcie „Ewangelia”, a potem naciśnijcie „Czytaj”. Powinny pojawić się kolejno Ewangelie z Pasterki, z Mszy o świcie i z Mszy w dzień. Jeśli korzystacie z VoiceOver, sprawdźcie, czy przed każdym tekstem słyszycie nazwę właściwej Mszy. Przy Mszy w dzień są dwie wersje Ewangelii: dłuższa i krótsza. To nie pomyłka. Jeśli nie uda się pobrać dodatkowych czytań, Pasterka powinna zostać, a po tekście znajdziecie informację, czego brakuje.
-
-2. Wielka Sobota — 4 kwietnia 2026
-Wybierzcie „Cała liturgia”. Na początku powinno być krótkie wyjaśnienie, dlaczego w ciągu dnia nie ma Mszy, a dalej czytania Wigilii Paschalnej. Wróćcie i wybierzcie „Drugie czytanie”: po wyjaśnieniu powinno być tylko to czytanie, bez kolejnego psalmu. Przy wyborze „Psalm” powinny być ponumerowane psalmy, bez wplecionych czytań.
-
-3. Niedziałający odnośnik — 29 czerwca 2026
-Wybierzcie „Cała liturgia”. Na początku nie powinno już być wskazówki „kliknij TUTAJ”, ale uwaga o Mszach wotywnych ku czci świętych Piotra i Pawła powinna zostać.
-
-Jeśli coś się nie zgadza, podajcie datę, wybraną część liturgii i fragment, którego brakuje albo który się powtarza. Przy problemie z VoiceOver dopiszcie, jaki gest wykonaliście i co usłyszeliście. Dzięki!
+Jeśli otworzycie wczorajsze powiadomienie dopiero dzisiaj, sprawdźcie datę: mają się pokazać dzisiejsze czytania, nie wczorajsze.
