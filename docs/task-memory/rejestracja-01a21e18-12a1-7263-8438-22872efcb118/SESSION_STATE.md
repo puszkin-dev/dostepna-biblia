@@ -6,4 +6,4 @@ Właściciel zapisu: 01a21e18-12a1-7263-8438-22872efcb118.
 
 Stan zadania: aktywne
 
-Do wersji App Store 1.0 przypięto build 6, wyłącznie POL dostępne, brak automatycznego rozszerzania listy. R-005 formalnie zakończone po potwierdzeniu wydawcy dla Polski i zweryfikowanym zapisie oświadczenia Apple. Powtórne „Add for Review” wskazało wyłącznie R-007: App Privacy niezakończone i nieopublikowane. Nie wysyłano maili ani wersji do recenzji. Kod, cennik i build bez zmian.
+App Store 1.0, build 6 przypięty, Polska i prawa gotowe. R-007 nadal otwarte. W szkicu App Privacy po ponownym odczycie są trzy typy (User ID, Product Interaction, Coarse Location). Ostatni wynika z opublikowanych zasad ElevenLabs; uzupełnioną politykę aplikacji zweryfikowano przez HTTPS. Nie potwierdzono praktyk retencji wyszukiwania i śledzenia w tej integracji. Nie publikowano etykiety, nie wysyłano aplikacji ani wiadomości do operatorów.
