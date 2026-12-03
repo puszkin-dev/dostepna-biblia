@@ -79,3 +79,5 @@ R-035 — Sprawdzić stan gałęzi i zawartość Androida. Na iOS przy każdym t
 R-036 — Dobrowolne codzienne przypomnienie lokalne o liturgii. Domyślnie wyłączone, zgoda po włączeniu, dostępny wybór godziny i minuty w czasie lokalnym, zmiana bez duplikatów, anulowanie i obsługa odmowy. Stuknięcie otwiera całą liturgię dnia otwarcia, także przy zimnym starcie; fokus na dacie, mowa wyłącznie na żądanie. Czytania z lokalnego zapisu lub sieci, z możliwością ponowienia. Sprawdzić na iPhonie, bez usług push i zmiany numeru.
 
 Dopisek do R-005, R-007 i R-009: opisać faktyczny czytnik internetowy i prawa beneficjenta (w tym Marrakesz), uaktualnić strony i stosowne pola Apple, rozdzielić podstawę lokalnego prawa od regulaminu źródeł oraz sprawdzić klasyfikacje oficjalnych wydań.
+
+R-037 — Bezpłatne pobranie i funkcje, brak zakupów i subskrypcji w aplikacji, bez reklam teraz i w przyszłości. Cena zero we wszystkich cennikach, rzetelna informacja o zewnętrznym Eleven Labs i oznaczenie obsługi VoiceOver dla iPhone’a.
