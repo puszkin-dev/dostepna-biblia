@@ -83,3 +83,5 @@ Dopisek do R-005, R-007 i R-009: opisać faktyczny czytnik internetowy i prawa b
 R-037 — Bezpłatne pobranie i funkcje, brak zakupów i subskrypcji w aplikacji, bez reklam teraz i w przyszłości. Cena zero we wszystkich cennikach, rzetelna informacja o zewnętrznym Eleven Labs i oznaczenie obsługi VoiceOver dla iPhone’a.
 
 Dopisek R-035/R-007: usunąć zbiorczy czytnik wyników, zachować listę, per-wynikowe akcje, powrót, stronicowanie i eksport bieżącej strony. Zapewnić brak wznowienia starej zbiorczej sesji ElevenLabs. Wszystkie kontrolki eksportu iOS, także etykieta ikony czytnika: „Zapisz do pliku tekstowego”. Nie zmieniać deklaracji przypiętego buildu 6 na podstawie nowszego kodu.
+
+R-007: zweryfikować model osobistego klucza BYOK na podstawie kodu, umowy podstawowej, zasad API, DPA, informacji o treningu, zasad Apple i faktycznych pól w portalu. Właściciel upoważnia do publikacji deklaracji oraz wysłania do App Review, wyłącznie po potwierdzeniu zgodności. Nie podmieniać ani nie przebudowywać buildu 7 i nie zmieniać grup.
