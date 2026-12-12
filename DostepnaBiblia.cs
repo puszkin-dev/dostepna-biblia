@@ -2634,7 +2634,7 @@ internal static class Liturgia
             testament.SelectedIndexChanged += delegate { FillBooks(); LoadChapters(); };
             bookList.SelectedIndexChanged += delegate {
                 if (!fillingBooks)
-                    LoadChapters();
+                    LoadChapters(focusChapter: true);
             };
             read.Click += ReadOrSave;
             listen.Click += ReadOrSave;
@@ -2666,7 +2666,7 @@ internal static class Liturgia
             fillingBooks = false;
         }
 
-        private async void LoadChapters()
+        private async void LoadChapters(bool focusChapter = false)
         {
             int request = ++chapterRequest;
             var book = (BibleBook)bookList.SelectedItem;
@@ -2689,9 +2689,11 @@ internal static class Liturgia
                 chapterList.Items.Add("Całość");
                 foreach (int number in numbers)
                     chapterList.Items.Add(number == 0 ? (object)"0 — Wstęp" : number);
-                chapterList.SelectedIndex = 1;
+                chapterList.SelectedIndex = 0;
                 read.Enabled = listen.Enabled = save.Enabled = chapterList.Enabled = true;
                 status.Text = "Wybierz księgę i rozdział.";
+                if (focusChapter && bookList.Focused)
+                    chapterList.Focus();
             }
             catch (Exception error)
             {
