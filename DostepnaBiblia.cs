@@ -2583,6 +2583,7 @@ internal static class Liturgia
 
     private sealed class BiblePanel : UserControl
     {
+        private const int WholeBook = -1;
         private readonly SpeechController speech;
         private readonly SpeechSettings speechSettings;
         private readonly ComboBox testament = SelectionList("Co chcesz czytać");
@@ -2622,7 +2623,7 @@ internal static class Liturgia
             var bar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, TabIndex = 0 };
             AddField(bar, "Co chcesz czytać", testament, 104);
             AddField(bar, "&Księga", bookList, 210);
-            AddField(bar, "&Rozdział", chapterList, 65);
+            AddField(bar, "&Rozdział", chapterList, 100);
             AddToolbarButtons(bar, read, listen, stop, save);
             var layout = ReadingLayout(bar, result, status);
             Controls.Add(layout);
@@ -2685,9 +2686,10 @@ internal static class Liturgia
                 }
                 if (IsDisposed || request != chapterRequest)
                     return;
+                chapterList.Items.Add("Całość");
                 foreach (int number in numbers)
                     chapterList.Items.Add(number == 0 ? (object)"0 — Wstęp" : number);
-                chapterList.SelectedIndex = 0;
+                chapterList.SelectedIndex = 1;
                 read.Enabled = listen.Enabled = save.Enabled = chapterList.Enabled = true;
                 status.Text = "Wybierz księgę i rozdział.";
             }
@@ -2703,12 +2705,29 @@ internal static class Liturgia
             }
         }
 
+        private async Task<string> ReadWholeBook(BibleBook book)
+        {
+            var text = new StringBuilder();
+            foreach (int number in chapters[book])
+            {
+                if (IsDisposed)
+                    break;
+                status.Text = "Pobieranie całej księgi… " + ChapterTitle(book, number);
+                string chapterText = await ReadChapter(book, number);
+                if (text.Length > 0)
+                    text.AppendLine().AppendLine();
+                text.Append(chapterText);
+            }
+            return text.ToString();
+        }
+
         private async void ReadOrSave(object sender, EventArgs args)
         {
-            if (!read.Enabled)
+            if (!read.Enabled || chapterList.SelectedIndex < 0)
                 return;
             var book = (BibleBook)bookList.SelectedItem;
-            int chapter = chapters[book][chapterList.SelectedIndex];
+            int chapter = chapterList.SelectedIndex == 0 ? WholeBook :
+                chapters[book][chapterList.SelectedIndex - 1];
             bool saveRequested = sender == save;
             bool listenRequested = sender == listen;
             testament.Enabled = bookList.Enabled = chapterList.Enabled = read.Enabled =
@@ -2720,17 +2739,18 @@ internal static class Liturgia
                     speech.StopIfOwner(this);
                     loadedBook = null;
                     result.Clear();
-                    status.Text = "Pobieranie rozdziału…";
-                    string text = await ReadChapter(book, chapter);
+                    status.Text = chapter == WholeBook ? "Pobieranie całej księgi…" : "Pobieranie rozdziału…";
+                    string text = chapter == WholeBook ? await ReadWholeBook(book) : await ReadChapter(book, chapter);
                     if (IsDisposed)
                         return;
                     result.Text = text;
                     loadedBook = book;
                     loadedChapter = chapter;
                 }
-                status.Text = ChapterTitle(book, chapter);
+                status.Text = chapter == WholeBook ? book + " — całość" : ChapterTitle(book, chapter);
                 if (saveRequested && Visible)
-                    SaveText(this, status, "Zapisz rozdział Biblii do pliku tekstowego", status.Text, result.Text);
+                    SaveText(this, status, chapter == WholeBook ? "Zapisz całą księgę do pliku tekstowego" :
+                        "Zapisz rozdział Biblii do pliku tekstowego", status.Text, result.Text);
                 else if (listenRequested && Visible)
                 {
                     string speechText = speechSettings.ReadVerseNumbers ?
@@ -2744,7 +2764,8 @@ internal static class Liturgia
             {
                 if (!IsDisposed)
                     ShowMessage(this, status, error is FormatException ? error.Message :
-                        "Nie udało się pobrać rozdziału. Sprawdź połączenie i spróbuj ponownie.");
+                        (chapter == WholeBook ? "Nie udało się pobrać całej księgi." : "Nie udało się pobrać rozdziału.") +
+                        " Sprawdź połączenie i spróbuj ponownie.");
             }
             finally
             {
