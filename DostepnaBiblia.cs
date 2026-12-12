@@ -2611,6 +2611,8 @@ internal static class Liturgia
         private BibleBook loadedBook;
         private int loadedChapter;
         private int chapterRequest;
+        private bool loadingChapters;
+        private bool focusChaptersWhenLoaded;
         private bool fillingBooks;
 
         internal IButtonControl ReadButton { get { return read; } }
@@ -2634,7 +2636,7 @@ internal static class Liturgia
             testament.SelectedIndexChanged += delegate { FillBooks(); LoadChapters(); };
             bookList.SelectedIndexChanged += delegate {
                 if (!fillingBooks)
-                    LoadChapters(focusChapter: true);
+                    LoadChapters();
             };
             read.Click += ReadOrSave;
             listen.Click += ReadOrSave;
@@ -2666,8 +2668,25 @@ internal static class Liturgia
             fillingBooks = false;
         }
 
+        protected override bool ProcessCmdKey(ref Message message, Keys keyData)
+        {
+            if (keyData == Keys.Enter && bookList.Focused && !bookList.DroppedDown)
+            {
+                if (chapterList.Enabled)
+                    chapterList.Focus();
+                else if (loadingChapters)
+                    focusChaptersWhenLoaded = true;
+                else
+                    LoadChapters(focusChapter: true);
+                return true;
+            }
+            return base.ProcessCmdKey(ref message, keyData);
+        }
+
         private async void LoadChapters(bool focusChapter = false)
         {
+            loadingChapters = true;
+            focusChaptersWhenLoaded = focusChapter;
             int request = ++chapterRequest;
             var book = (BibleBook)bookList.SelectedItem;
             chapterList.Items.Clear();
@@ -2692,13 +2711,17 @@ internal static class Liturgia
                 chapterList.SelectedIndex = 0;
                 read.Enabled = listen.Enabled = save.Enabled = chapterList.Enabled = true;
                 status.Text = "Wybierz księgę i rozdział.";
-                if (focusChapter && bookList.Focused)
+                loadingChapters = false;
+                if (focusChaptersWhenLoaded && bookList.Focused)
                     chapterList.Focus();
+                focusChaptersWhenLoaded = false;
             }
             catch (Exception error)
             {
                 if (!IsDisposed && request == chapterRequest)
                 {
+                    loadingChapters = false;
+                    focusChaptersWhenLoaded = false;
                     status.Text = error is FormatException ? error.Message :
                         "Nie udało się pobrać listy rozdziałów. Sprawdź połączenie.";
                     if (Visible)
