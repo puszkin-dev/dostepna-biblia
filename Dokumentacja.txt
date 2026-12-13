@@ -168,10 +168,32 @@ a Escape zamyka okno bez zmian.
 
 Po upływie czasu lektor zrobi pauzę. Jeśli czytanie było już
 wstrzymane, pozostanie w tym samym miejscu. Aby kontynuować,
-wybierz „Wznów” na tej samej karcie. Możesz to zrobić następnego
-dnia, jeśli zostawisz aplikację otwartą z tym samym tekstem.
-Przycisk „Zatrzymaj” kończy odtwarzanie i usuwa bieżącą pozycję.
+wybierz „Wznów” na tej samej karcie.
 Wyłącznik nie zatrzymuje mowy NVDA ani nie wyłącza komputera.
+
+Wznawianie po zamknięciu programu lub ponownym uruchomieniu Windows
+
+Program pamięta jedno ostatnie czytanie. Zapisuje je po pauzie ręcznej
+lub czasowej i przy zamknięciu aplikacji w trakcie słuchania.
+Po ponownym uruchomieniu program czeka na Twoją decyzję.
+
+1) Na karcie „Liturgia dnia” naciśnij Tab. Gdy jest zapis, pierwszym
+   przyciskiem jest „Wznów ostatnie czytanie”. Jego nazwa dla NVDA
+   zawiera także tytuł materiału.
+2) Naciśnij Enter. Program otworzy właściwą kartę i wznowi czytanie
+   zapisanej księgi, rozdziału albo liturgii z wybranego wcześniej dnia.
+
+ElevenLabs i Core Voice wracają do zapisanego czasu nagrania.
+Użyj tego samego silnika i głosu. Jeśli brakuje pliku MP3, ponowne
+wygenerowanie fragmentu w ElevenLabs może zużyć znaki z Twojego konta.
+SAPI 5 i SynTalk wracają do ostatniego zgłoszonego słowa. Głosy SAPI 4
+bez informacji o pozycji, np. Speak Jan, powtarzają bieżący fragment
+o długości do 180 znaków.
+
+Tekst i miejsce czytania są zapisane lokalnie w pliku
+%LOCALAPPDATA%\Dostępna Biblia\ostatnie-czytanie.json.
+Kolejny zapis zastępuje poprzedni. Przycisk „Zatrzymaj” lub dojście
+do końca wznowionego materiału usuwa jego zapis.
 
 9. Kod źródłowy i kompilacja
 

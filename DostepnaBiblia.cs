@@ -692,6 +692,18 @@ internal static class Liturgia
         }
 
         internal static void Speak(object voice, string text) { Call(voice, "Speak", text); }
+        internal static void EnableWordPositions(object voice)
+        {
+            try { Set(voice, "CallBacksEnabled", (short)1); }
+            catch (Exception) { }
+        }
+
+        internal static int WordPosition(object voice)
+        {
+            // DirectSS zwraca przesunięcie w bajtach UTF-16. Nie każdy głos je aktualizuje.
+            try { return Convert.ToInt32(Get(voice, "LastWordPosition")) / 2; }
+            catch (Exception) { return 0; }
+        }
         internal static void Stop(object voice) { Call(voice, "AudioReset"); }
         internal static void Pause(object voice) { Call(voice, "AudioPause"); }
         internal static void Resume(object voice) { Call(voice, "AudioResume"); }
@@ -982,6 +994,63 @@ internal static class Liturgia
         }
     }
 
+    private sealed class ReadingBookmark
+    {
+        public string Text { get; set; }
+        public string Title { get; set; }
+        public string BookCode { get; set; }
+        public int Chapter { get; set; }
+        public int[] Chapters { get; set; }
+        public long DateTicks { get; set; }
+        public int PartIndex { get; set; }
+        public bool SkipVerseNumbers { get; set; }
+        public string Engine { get; set; }
+        public string VoiceId { get; set; }
+        public int Character { get; set; }
+        public int Chunk { get; set; }
+        public long AudioTicks { get; set; }
+
+        internal string SpeechText()
+        {
+            return SkipVerseNumbers ? WithoutVerseNumbers(Text) : Text;
+        }
+
+        internal static ReadingBookmark Load(string path)
+        {
+            try
+            {
+                if (!File.Exists(path))
+                    return null;
+                var item = new JavaScriptSerializer().Deserialize<ReadingBookmark>(File.ReadAllText(path));
+                if (item == null || string.IsNullOrWhiteSpace(item.Text) || string.IsNullOrWhiteSpace(item.Title)
+                    || item.AudioTicks < 0 || item.Chunk < 0 || item.Character < 0 || item.Character >= item.Text.Length)
+                    return null;
+                if (item.BookCode == null)
+                {
+                    int year = new DateTime(item.DateTicks).Year;
+                    if (year < 2000 || year > DateTime.Today.Year + 1 || !Enum.IsDefined(typeof(Part), item.PartIndex))
+                        return null;
+                }
+                else if (!BibleBooks.Any(b => b.Code == item.BookCode) || item.Chapters == null ||
+                    item.Chapters.Length == 0 || (item.Chapter != -1 && !item.Chapters.Contains(item.Chapter)))
+                    return null;
+                return item;
+            }
+            catch (Exception) { return null; }
+        }
+
+        internal void Save(string path)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string temporary = path + ".tmp";
+            File.WriteAllText(temporary, new JavaScriptSerializer().Serialize(this), new UTF8Encoding(false));
+            if (File.Exists(path))
+                File.Replace(temporary, path, null);
+            else
+                File.Move(temporary, path);
+        }
+    }
+
     private sealed class SpeechController : IDisposable
     {
         private readonly Control ui;
@@ -1008,6 +1077,14 @@ internal static class Liturgia
         private bool mediaReady;
         private bool pauseWhenReady;
         private string currentText;
+        private readonly string bookmarkPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Dostępna Biblia", "ostatnie-czytanie.json");
+        private ReadingBookmark reading;
+        private int character;
+        private int sapi4End;
+        private TimeSpan seekPosition;
+        internal ReadingBookmark SavedReading { get; private set; }
 
         internal object ActiveOwner { get; private set; }
         internal SpeechPlaybackState State { get; private set; }
@@ -1017,6 +1094,7 @@ internal static class Liturgia
         {
             this.ui = ui;
             this.settings = settings;
+            SavedReading = ReadingBookmark.Load(bookmarkPath);
             sleepTimer.Tick += delegate {
                 if (sleepMinutes > 0 && elapsed.Elapsed >= TimeSpan.FromMinutes(sleepMinutes))
                 {
@@ -1066,7 +1144,47 @@ internal static class Liturgia
             return button;
         }
 
-        internal void Toggle(object owner, string text)
+        private string AudioVoiceId
+        {
+            get
+            {
+                if (settings.Engine == "elevenlabs")
+                    return settings.ElevenVoiceId;
+                return settings.Engine == "core" ? settings.CoreVoiceId : null;
+            }
+        }
+
+        internal bool CanRestore(ReadingBookmark item)
+        {
+            return item.Engine == settings.Engine && item.VoiceId == AudioVoiceId;
+        }
+
+        private void RememberPosition()
+        {
+            if (reading == null)
+                return;
+            try
+            {
+                reading.Character = character;
+                if (sapi4 != null)
+                {
+                    int offset = Sapi4.WordPosition(sapi4);
+                    if (offset > 0 && offset < sapi4End - character)
+                        reading.Character += offset;
+                }
+                reading.Chunk = currentChunk;
+                reading.AudioTicks = media != null && mediaReady ? media.Position.Ticks : seekPosition.Ticks;
+                reading.Save(bookmarkPath);
+                SavedReading = reading;
+            }
+            catch (Exception)
+            {
+                MessageBox.Show(ui.FindForm(), "Nie udało się zapisać miejsca czytania na dysku.",
+                    "Dostępna Biblia", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        internal void Toggle(object owner, string text, ReadingBookmark item = null)
         {
             string cleaned = SanitizeSpeechText(text);
             if (cleaned.Length == 0)
@@ -1087,14 +1205,23 @@ internal static class Liturgia
             StopInternal();
             ActiveOwner = owner;
             currentText = cleaned;
+            reading = item;
+            if (reading != null)
+            {
+                reading.Engine = settings.Engine;
+                reading.VoiceId = AudioVoiceId;
+            }
+            character = item == null || item.Character >= cleaned.Length ? 0 : item.Character;
+            currentChunk = item == null ? 0 : item.Chunk;
+            seekPosition = item == null ? TimeSpan.Zero : TimeSpan.FromTicks(item.AudioTicks);
             if (settings.Engine == "elevenlabs")
                 StartElevenLabs(cleaned);
             else if (settings.Engine == "core")
                 StartCore(cleaned);
             else if (settings.Engine == "sapi4")
-                StartSapi4(cleaned);
+                StartSapi4();
             else
-                StartSapi5(cleaned);
+                StartSapi5(cleaned.Substring(character));
         }
 
         internal void Stop()
@@ -1102,10 +1229,10 @@ internal static class Liturgia
             StopInternal();
         }
 
-        internal void StopIfOwner(object owner)
+        internal void StopIfOwner(object owner, bool forget = false)
         {
             if (ActiveOwner == owner)
-                StopInternal();
+                StopInternal(forget);
         }
 
         private void StartSapi5(string text)
@@ -1123,6 +1250,14 @@ internal static class Liturgia
                 speech.Volume = settings.VolumePercent;
                 speech.SetOutputToDefaultAudioDevice();
                 int currentGeneration = generation;
+                int start = character;
+                speech.SpeakProgress += delegate(object sender, SpeakProgressEventArgs args) {
+                    OnUi(delegate {
+                        if (currentGeneration == generation && synthesizer == speech &&
+                            args.CharacterPosition >= 0 && args.CharacterPosition < text.Length)
+                            character = start + args.CharacterPosition;
+                    });
+                };
                 speech.SpeakCompleted += delegate(object sender, SpeakCompletedEventArgs args) {
                     OnUi(delegate {
                         if (currentGeneration != generation || synthesizer != speech)
@@ -1130,7 +1265,7 @@ internal static class Liturgia
                         if (args.Error != null)
                             Fail("Nie udało się uruchomić systemowej syntezy mowy.");
                         else if (!args.Cancelled)
-                            StopInternal();
+                            StopInternal(true);
                     });
                 };
                 synthesizer = speech;
@@ -1225,6 +1360,7 @@ internal static class Liturgia
                     mediaReady = true;
                     player.SpeedRatio = settings.RatePercent / 100.0;
                     player.Volume = settings.VolumePercent / 100.0;
+                    RestoreAudioPosition(player);
                     if (pauseWhenReady)
                         SetState(SpeechPlaybackState.Paused);
                     else
@@ -1237,7 +1373,7 @@ internal static class Liturgia
             player.MediaEnded += delegate {
                 OnUi(delegate {
                     if (currentGeneration == generation && media == player)
-                        StopInternal();
+                        StopInternal(true);
                 });
             };
             player.MediaFailed += delegate {
@@ -1249,7 +1385,22 @@ internal static class Liturgia
             player.Open(new Uri(file, UriKind.Absolute));
         }
 
-        private void StartSapi4(string text)
+        private void SpeakSapi4Fragment()
+        {
+            // Krótkie fragmenty pozwalają wrócić do tekstu również bez LastWordPosition.
+            sapi4End = Math.Min(currentText.Length, character + 180);
+            if (sapi4End < currentText.Length)
+            {
+                int boundary = currentText.LastIndexOfAny(new[] { '.', '?', '!', '\n' }, sapi4End - 1, 150);
+                if (boundary < 0)
+                    boundary = currentText.LastIndexOf(' ', sapi4End - 1, 150);
+                if (boundary >= 0)
+                    sapi4End = boundary + 1;
+            }
+            Sapi4.Speak(sapi4, currentText.Substring(character, sapi4End - character));
+        }
+
+        private void StartSapi4()
         {
             try
             {
@@ -1257,13 +1408,23 @@ internal static class Liturgia
                 Sapi4.Select(sapi4, settings);
                 Sapi4.SetRate(sapi4, settings.RatePercent);
                 Sapi4.SetVolume(sapi4, settings.VolumePercent);
-                Sapi4.Speak(sapi4, text);
+                Sapi4.EnableWordPositions(sapi4);
+                SpeakSapi4Fragment();
                 SetState(SpeechPlaybackState.Playing);
-                sapi4Timer = new System.Windows.Forms.Timer { Interval = 300 };
+                sapi4Timer = new System.Windows.Forms.Timer { Interval = 100 };
                 sapi4Timer.Tick += delegate {
-                    bool? speaking = Sapi4.IsSpeaking(sapi4);
-                    if (speaking == false)
-                        StopInternal();
+                    if (Sapi4.IsSpeaking(sapi4) != false)
+                        return;
+                    character = sapi4End;
+                    while (character < currentText.Length && char.IsWhiteSpace(currentText[character]))
+                        character++;
+                    if (character == currentText.Length)
+                        StopInternal(true);
+                    else
+                    {
+                        try { SpeakSapi4Fragment(); }
+                        catch (Exception) { Fail("Nie udało się kontynuować czytania SAPI 4."); }
+                    }
                 };
                 sapi4Timer.Start();
             }
@@ -1286,26 +1447,34 @@ internal static class Liturgia
                 return;
             }
             chunks = SplitSpeechText(text);
-            if (chunks.Count == 0)
+            if (currentChunk >= chunks.Count)
             {
-                StopInternal();
+                Fail("Nie udało się odnaleźć fragmentu nagrania ElevenLabs.");
                 return;
             }
             sessionFolder = SessionFolder(text, settings.ElevenVoiceId);
-            Directory.CreateDirectory(sessionFolder);
+            try { Directory.CreateDirectory(sessionFolder); }
+            catch (Exception)
+            {
+                Fail("Nie udało się otworzyć folderu z nagraniami ElevenLabs.");
+                return;
+            }
             cancellation = new CancellationTokenSource();
-            currentChunk = 0;
             pauseWhenReady = false;
             SetState(SpeechPlaybackState.Preparing);
-            PlayChunk(0, generation, apiKey);
+            PlayChunk(currentChunk, generation, apiKey);
         }
 
         private async void PlayChunk(int index, int currentGeneration, string apiKey)
         {
+            currentChunk = index;
             try
             {
                 Task<string> task;
-                if (prefetchedIndex == index && prefetchedChunk != null)
+                // Strumienia HTTP nie można przewinąć. Przy wznawianiu otwórz pełny plik.
+                if (seekPosition > TimeSpan.Zero)
+                    task = EnsureChunk(index, apiKey, cancellation.Token);
+                else if (prefetchedIndex == index && prefetchedChunk != null)
                 {
                     task = prefetchedChunk;
                     prefetchedChunk = null;
@@ -1316,7 +1485,6 @@ internal static class Liturgia
                     string cached = ChunkFile(index);
                     if (!File.Exists(cached) || new FileInfo(cached).Length == 0)
                     {
-                        currentChunk = index;
                         StartStreamingChunk(index, currentGeneration, apiKey);
                         return;
                     }
@@ -1325,7 +1493,6 @@ internal static class Liturgia
                 string file = await task;
                 if (currentGeneration != generation || cancellation == null || cancellation.IsCancellationRequested)
                     return;
-                currentChunk = index;
                 OpenMedia(file, currentGeneration, apiKey);
             }
             catch (OperationCanceledException)
@@ -1452,6 +1619,15 @@ internal static class Liturgia
             }
         }
 
+        private void RestoreAudioPosition(System.Windows.Media.MediaPlayer player)
+        {
+            if (seekPosition > TimeSpan.Zero)
+            {
+                player.Position = seekPosition;
+                seekPosition = TimeSpan.Zero;
+            }
+        }
+
         private void OpenMedia(string file, int currentGeneration, string apiKey)
         {
             OpenMedia(new Uri(file, UriKind.Absolute), currentGeneration, apiKey);
@@ -1470,6 +1646,7 @@ internal static class Liturgia
                     mediaReady = true;
                     player.SpeedRatio = 1.0;
                     player.Volume = 1.0;
+                    RestoreAudioPosition(player);
                     if (pauseWhenReady)
                         SetState(SpeechPlaybackState.Paused);
                     else
@@ -1487,7 +1664,7 @@ internal static class Liturgia
                     CloseMedia();
                     int next = currentChunk + 1;
                     if (chunks == null || next >= chunks.Count)
-                        StopInternal();
+                        StopInternal(true);
                     else
                     {
                         SetState(pauseWhenReady ? SpeechPlaybackState.Paused : SpeechPlaybackState.Preparing);
@@ -1579,6 +1756,7 @@ internal static class Liturgia
                     media.Pause();
                 pauseWhenReady = true;
                 SetState(SpeechPlaybackState.Paused);
+                RememberPosition();
             }
             catch (Exception)
             {
@@ -1616,8 +1794,22 @@ internal static class Liturgia
             }
         }
 
-        private void StopInternal()
+        private void StopInternal(bool forget = false)
         {
+            if (forget && reading != null && SavedReading == reading)
+            {
+                try
+                {
+                    File.Delete(bookmarkPath);
+                    SavedReading = null;
+                }
+                catch (Exception)
+                {
+                    MessageBox.Show(ui.FindForm(), "Nie udało się usunąć zapisanego miejsca czytania.",
+                        "Dostępna Biblia", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+            reading = null;
             bool notify = ActiveOwner != null || State != SpeechPlaybackState.Idle;
             generation++;
             if (cancellation != null)
@@ -1718,6 +1910,8 @@ internal static class Liturgia
         public void Dispose()
         {
             sleepTimer.Dispose();
+            if (State == SpeechPlaybackState.Playing || State == SpeechPlaybackState.Preparing)
+                RememberPosition();
             StopInternal();
         }
     }
@@ -2754,14 +2948,20 @@ internal static class Liturgia
             testament.Items.AddRange(new object[] { "Cała Biblia", "Stary Testament", "Nowy Testament" });
             testament.SelectedIndex = 0;
             FillBooks();
-            testament.SelectedIndexChanged += delegate { FillBooks(); LoadChapters(); };
+            testament.SelectedIndexChanged += delegate {
+                if (!fillingBooks)
+                {
+                    FillBooks();
+                    LoadChapters();
+                }
+            };
             bookList.SelectedIndexChanged += delegate {
                 if (!fillingBooks)
                     LoadChapters();
             };
             read.Click += ReadOrSave;
             listen.Click += ReadOrSave;
-            stop.Click += delegate { speech.StopIfOwner(this); };
+            stop.Click += delegate { speech.StopIfOwner(this, true); };
             save.Click += ReadOrSave;
             speech.StateChanged += SpeechStateChanged;
             read.Enabled = listen.Enabled = save.Enabled = chapterList.Enabled = false;
@@ -2774,9 +2974,26 @@ internal static class Liturgia
                 LoadChapters();
         }
 
-        private void FillBooks()
+        internal Button Restore(ReadingBookmark item)
+        {
+            var book = BibleBooks.First(b => b.Code == item.BookCode);
+            chapters[book] = item.Chapters;
+            FillBooks(book);
+            LoadChapters();
+            chapterList.SelectedIndex = item.Chapter == WholeBook ? 0 : Array.IndexOf(item.Chapters, item.Chapter) + 1;
+            loadedBook = book;
+            loadedChapter = item.Chapter;
+            result.Text = item.Text;
+            status.Text = item.Title;
+            speech.Toggle(this, item.SpeechText(), item);
+            return listen;
+        }
+
+        private void FillBooks(BibleBook selected = null)
         {
             fillingBooks = true;
+            if (selected != null)
+                testament.SelectedIndex = 0;
             bookList.BeginUpdate();
             bookList.Items.Clear();
             foreach (BibleBook book in BibleBooks)
@@ -2784,7 +3001,7 @@ internal static class Liturgia
                 if (testament.SelectedIndex == 0 || book.NewTestament == (testament.SelectedIndex == 2))
                     bookList.Items.Add(book);
             }
-            bookList.SelectedIndex = 0;
+            bookList.SelectedIndex = selected == null ? 0 : bookList.Items.IndexOf(selected);
             bookList.EndUpdate();
             fillingBooks = false;
         }
@@ -2900,9 +3117,11 @@ internal static class Liturgia
                         "Zapisz rozdział Biblii do pliku tekstowego", status.Text, result.Text);
                 else if (listenRequested && Visible && expirations == speech.SleepExpirations)
                 {
-                    string speechText = speechSettings.ReadVerseNumbers ?
-                        result.Text : WithoutVerseNumbers(result.Text);
-                    speech.Toggle(this, speechText);
+                    var item = new ReadingBookmark {
+                        Text = result.Text, Title = status.Text, BookCode = book.Code, Chapter = chapter,
+                        Chapters = chapters[book], SkipVerseNumbers = !speechSettings.ReadVerseNumbers
+                    };
+                    speech.Toggle(this, item.SpeechText(), item);
                 }
                 else if (Visible)
                     FocusReading(result);
@@ -2950,6 +3169,9 @@ internal static class Liturgia
 
     private sealed class ReaderWindow : Form
     {
+        private readonly Button restore = new Button {
+            Text = "Wznów ostatnie czytanie", AutoSize = true, Visible = false
+        };
         private readonly SpeechSettings speechSettings;
         private readonly SpeechController speech;
         private readonly ComboBox day = SelectionList("Wybierz dzień");
@@ -2990,6 +3212,7 @@ internal static class Liturgia
             AutoScaleMode = AutoScaleMode.Font;
 
             var dateBar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, TabIndex = 0 };
+            AddToolbarButtons(dateBar, restore);
             AddField(dateBar, "&Dzień", day, 60);
             AddField(dateBar, "&Miesiąc", month, 115);
             AddField(dateBar, "&Rok", year, 78);
@@ -3044,7 +3267,35 @@ internal static class Liturgia
             year.SelectedIndexChanged += delegate { UpdateDays((int)day.SelectedItem); };
             read.Click += LoadReading;
             listen.Click += LoadReading;
-            stop.Click += delegate { speech.StopIfOwner(this); };
+            stop.Click += delegate { speech.StopIfOwner(this, true); };
+            restore.Click += delegate {
+                ReadingBookmark item = speech.SavedReading;
+                if (item == null || speech.ActiveOwner != null)
+                    return;
+                if (!speech.CanRestore(item))
+                {
+                    ShowError("Wybierz w ustawieniach poprzedni silnik i głos, aby wznowić to czytanie.");
+                    return;
+                }
+                if (item.BookCode != null)
+                {
+                    Button playback = bible.Restore(item);
+                    tabs.SelectedTab = bibleTab;
+                    playback.Focus();
+                    return;
+                }
+                var date = new DateTime(item.DateTicks);
+                year.SelectedItem = date.Year;
+                month.SelectedIndex = date.Month - 1;
+                day.SelectedItem = date.Day;
+                part.SelectedIndex = item.PartIndex;
+                loadedDate = date;
+                loadedPart = (Part)item.PartIndex;
+                result.Text = item.Text;
+                status.Text = item.Title;
+                speech.Toggle(this, item.SpeechText(), item);
+                listen.Focus();
+            };
             save.Click += LoadReading;
             speech.StateChanged += SpeechStateChanged;
             AcceptButton = read;
@@ -3073,7 +3324,7 @@ internal static class Liturgia
             bool saveRequested = sender == save;
             bool listenRequested = sender == listen;
             int expirations = speech.SleepExpirations;
-            read.Enabled = listen.Enabled = save.Enabled = day.Enabled = month.Enabled =
+            restore.Enabled = read.Enabled = listen.Enabled = save.Enabled = day.Enabled = month.Enabled =
                 year.Enabled = part.Enabled = false;
             try
             {
@@ -3105,7 +3356,10 @@ internal static class Liturgia
                 if (listenRequested)
                 {
                     if (expirations == speech.SleepExpirations)
-                        speech.Toggle(this, result.Text);
+                        speech.Toggle(this, result.Text, new ReadingBookmark {
+                            Text = result.Text, Title = status.Text + " — " + part.SelectedItem,
+                            DateTicks = date.Ticks, PartIndex = (int)selectedPart
+                        });
                     return;
                 }
                 FocusReading(result);
@@ -3121,7 +3375,7 @@ internal static class Liturgia
             {
                 if (!IsDisposed)
                 {
-                    read.Enabled = listen.Enabled = save.Enabled = day.Enabled = month.Enabled =
+                    restore.Enabled = read.Enabled = listen.Enabled = save.Enabled = day.Enabled = month.Enabled =
                         year.Enabled = part.Enabled = true;
                     if (saveRequested)
                         save.Focus();
@@ -3136,6 +3390,9 @@ internal static class Liturgia
 
         private void UpdateSpeechButtons()
         {
+            restore.Visible = speech.SavedReading != null && speech.ActiveOwner == null;
+            if (speech.SavedReading != null)
+                restore.AccessibleName = restore.Text + ", " + speech.SavedReading.Title;
             bool active = speech.ActiveOwner == this && speech.State != SpeechPlaybackState.Idle;
             stop.Visible = active;
             listen.Text = !active ? "&Posłuchaj" :
