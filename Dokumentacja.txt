@@ -166,8 +166,12 @@ przerywają. Aby zmienić czas, otwórz wyłącznik ponownie, wybierz
 czas i użyj „Ustaw od nowa”. „Wyłącz odliczanie” usuwa ustawienie,
 a Escape zamyka okno bez zmian.
 
-Po upływie czasu lektor aplikacji zatrzyma się. Program pozostanie
-otwarty. Wyłącznik nie zatrzymuje mowy NVDA ani nie wyłącza komputera.
+Po upływie czasu lektor zrobi pauzę. Jeśli czytanie było już
+wstrzymane, pozostanie w tym samym miejscu. Aby kontynuować,
+wybierz „Wznów” na tej samej karcie. Możesz to zrobić następnego
+dnia, jeśli zostawisz aplikację otwartą z tym samym tekstem.
+Przycisk „Zatrzymaj” kończy odtwarzanie i usuwa bieżącą pozycję.
+Wyłącznik nie zatrzymuje mowy NVDA ani nie wyłącza komputera.
 
 9. Kod źródłowy i kompilacja
 

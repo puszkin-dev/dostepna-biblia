@@ -922,7 +922,7 @@ internal static class Liturgia
     private sealed class SleepTimerDialog : Form
     {
         private static readonly int[] Presets = { 15, 30, 45, 60, 90, 120 };
-        private readonly ComboBox duration = SelectionList("Zatrzymaj odtwarzanie po");
+        private readonly ComboBox duration = SelectionList("Wstrzymaj odtwarzanie po");
         private readonly TextBox custom = new TextBox { AccessibleName = "Własna liczba minut" };
 
         internal int Minutes { get; private set; }
@@ -939,7 +939,7 @@ internal static class Liturgia
                 AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false,
                 Padding = new Padding(12)
             };
-            AddField(fields, "Zatrzymaj odtwarzanie po", duration, 260);
+            AddField(fields, "Wstrzymaj odtwarzanie po", duration, 260);
             AddField(fields, "Własna liczba minut", custom, 260);
             duration.Items.AddRange(new object[] {
                 "15 minut", "30 minut", "45 minut", "Godzina", "Półtorej godziny",
@@ -1023,7 +1023,8 @@ internal static class Liturgia
                     // Nie uruchamiaj lektora po zakończeniu trwającego jeszcze pobierania tekstu.
                     SleepExpirations++;
                     SetSleepTimer(0);
-                    StopInternal();
+                    if (State == SpeechPlaybackState.Playing || State == SpeechPlaybackState.Preparing)
+                        Pause();
                 }
             };
         }
@@ -1566,10 +1567,14 @@ internal static class Liturgia
         {
             try
             {
-                if (synthesizer != null && synthesizer.State == SynthesizerState.Speaking)
+                if (synthesizer != null && synthesizer.State != SynthesizerState.Paused)
                     synthesizer.Pause();
                 if (sapi4 != null)
+                {
+                    // W czasie pauzy brak mowy nie oznacza końca tekstu.
+                    sapi4Timer.Stop();
                     Sapi4.Pause(sapi4);
+                }
                 if (media != null && mediaReady)
                     media.Pause();
                 pauseWhenReady = true;
@@ -1594,6 +1599,7 @@ internal static class Liturgia
                 else if (sapi4 != null)
                 {
                     Sapi4.Resume(sapi4);
+                    sapi4Timer.Start();
                     SetState(SpeechPlaybackState.Playing);
                 }
                 else if (media != null && mediaReady)
