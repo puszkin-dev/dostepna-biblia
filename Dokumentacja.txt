@@ -139,7 +139,7 @@ Wyszukiwanie wymaga internetu.
 
 8. Czytanie na głos
 
-Po pobraniu tekstu użyj opcji „Słuchaj”. Podczas odtwarzania możesz
+Po pobraniu tekstu użyj opcji „Posłuchaj”. Podczas odtwarzania możesz
 wstrzymać głos, wznowić go lub zatrzymać. Na karcie „Ustawienia”
 wybierzesz silnik, głos, szybkość czytania i głośność.
 
@@ -149,6 +149,25 @@ Windows udostępnia zgodne głosy przez kontrolkę DirectSS.
 ElevenLabs jest opcjonalną usługą internetową. Wymaga własnego
 klucza API, a tekst przeznaczony do odczytu jest przekazywany usłudze.
 Pobrany tekst możesz również czytać za pomocą NVDA.
+
+Wyłącznik czasowy
+
+1) Na karcie „Liturgia dnia” lub „Czytaj Biblię” przejdź klawiszem Tab
+   do przycisku „Wyłącznik czasowy” i naciśnij Enter.
+2) Na liście wybierz strzałkami 15, 30 lub 45 minut, godzinę,
+   półtorej godziny albo dwie godziny. Aby podać własny czas,
+   wybierz „Inna liczba minut”, naciśnij Tab i wpisz dodatnią
+   liczbę całkowitą, np. 20.
+3) Naciśnij Enter lub wybierz „Włącz”. Nazwa przycisku wyłącznika
+   zawiera teraz godzinę zakończenia odliczania.
+
+Obie karty mają wspólne odliczanie. Pauza i zmiana tekstu go nie
+przerywają. Aby zmienić czas, otwórz wyłącznik ponownie, wybierz
+czas i użyj „Ustaw od nowa”. „Wyłącz odliczanie” usuwa ustawienie,
+a Escape zamyka okno bez zmian.
+
+Po upływie czasu lektor aplikacji zatrzyma się. Program pozostanie
+otwarty. Wyłącznik nie zatrzymuje mowy NVDA ani nie wyłącza komputera.
 
 9. Kod źródłowy i kompilacja
 

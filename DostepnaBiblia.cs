@@ -919,11 +919,79 @@ internal static class Liturgia
         return string.Join("\r\n", lines);
     }
 
+    private sealed class SleepTimerDialog : Form
+    {
+        private static readonly int[] Presets = { 15, 30, 45, 60, 90, 120 };
+        private readonly ComboBox duration = SelectionList("Zatrzymaj odtwarzanie po");
+        private readonly TextBox custom = new TextBox { AccessibleName = "Własna liczba minut" };
+
+        internal int Minutes { get; private set; }
+
+        internal SleepTimerDialog(int currentMinutes)
+        {
+            Text = "Wyłącznik czasowy";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterParent;
+            ShowInTaskbar = MinimizeBox = MaximizeBox = false;
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            var fields = new FlowLayoutPanel {
+                AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false,
+                Padding = new Padding(12)
+            };
+            AddField(fields, "Zatrzymaj odtwarzanie po", duration, 260);
+            AddField(fields, "Własna liczba minut", custom, 260);
+            duration.Items.AddRange(new object[] {
+                "15 minut", "30 minut", "45 minut", "Godzina", "Półtorej godziny",
+                "Dwie godziny", "Inna liczba minut"
+            });
+            duration.SelectedIndexChanged += delegate {
+                custom.Enabled = duration.SelectedIndex == Presets.Length;
+            };
+            int index = Array.IndexOf(Presets, currentMinutes);
+            if (currentMinutes > 0 && index < 0)
+                custom.Text = currentMinutes.ToString(Polish);
+            duration.SelectedIndex = currentMinutes == 0 ? 0 : index < 0 ? Presets.Length : index;
+
+            var apply = new Button { AutoSize = true, Text = currentMinutes == 0 ? "Włącz" : "Ustaw od nowa" };
+            var off = new Button { AutoSize = true, Text = "Wyłącz odliczanie", Visible = currentMinutes > 0,
+                DialogResult = DialogResult.No };
+            var cancel = new Button { AutoSize = true, Text = "Anuluj", DialogResult = DialogResult.Cancel };
+            var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = false, TabIndex = 2 };
+            actions.Controls.AddRange(new Control[] { apply, off, cancel });
+            fields.Controls.Add(actions);
+            Controls.Add(fields);
+            AcceptButton = apply;
+            CancelButton = cancel;
+            apply.Click += delegate {
+                int minutes;
+                if (!custom.Enabled)
+                    minutes = Presets[duration.SelectedIndex];
+                else if (!int.TryParse(custom.Text.Trim(), NumberStyles.None, Polish, out minutes) || minutes < 1)
+                {
+                    MessageBox.Show(this, "Wpisz dodatnią, całkowitą liczbę minut.", Text,
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    custom.Focus();
+                    custom.SelectAll();
+                    return;
+                }
+                Minutes = minutes;
+                DialogResult = DialogResult.OK;
+            };
+            Shown += delegate { duration.Focus(); };
+        }
+    }
+
     private sealed class SpeechController : IDisposable
     {
         private readonly Control ui;
         private readonly SpeechSettings settings;
         private readonly ElevenLabsClient elevenLabs = new ElevenLabsClient();
+        private readonly System.Windows.Forms.Timer sleepTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+        private readonly System.Diagnostics.Stopwatch elapsed = new System.Diagnostics.Stopwatch();
+        private int sleepMinutes;
+        private string stopTime;
+        internal int SleepExpirations { get; private set; }
         private SpeechSynthesizer synthesizer;
         private object sapi4;
         private System.Windows.Forms.Timer sapi4Timer;
@@ -949,6 +1017,52 @@ internal static class Liturgia
         {
             this.ui = ui;
             this.settings = settings;
+            sleepTimer.Tick += delegate {
+                if (sleepMinutes > 0 && elapsed.Elapsed >= TimeSpan.FromMinutes(sleepMinutes))
+                {
+                    // Nie uruchamiaj lektora po zakończeniu trwającego jeszcze pobierania tekstu.
+                    SleepExpirations++;
+                    SetSleepTimer(0);
+                    StopInternal();
+                }
+            };
+        }
+
+        private void SetSleepTimer(int minutes)
+        {
+            sleepTimer.Stop();
+            elapsed.Reset();
+            sleepMinutes = minutes;
+            if (minutes > 0)
+            {
+                stopTime = DateTime.Now.AddMinutes(minutes).ToString(minutes >= 1440 ? "d MMMM yyyy HH:mm" : "HH:mm", Polish);
+                elapsed.Start();
+                sleepTimer.Start();
+            }
+            RaiseStateChanged();
+        }
+
+        internal Button CreateSleepTimerButton()
+        {
+            var button = new Button { AutoSize = true };
+            EventHandler update = delegate {
+                button.Text = "Wyłącznik czasowy" + (sleepMinutes > 0 ? " do " + stopTime : "");
+                button.AccessibleName = button.Text;
+            };
+            update(this, EventArgs.Empty);
+            StateChanged += update;
+            button.Disposed += delegate { StateChanged -= update; };
+            button.Click += delegate {
+                using (var dialog = new SleepTimerDialog(sleepMinutes) { Font = button.Font })
+                {
+                    DialogResult result = dialog.ShowDialog(button.FindForm());
+                    if (result == DialogResult.OK)
+                        SetSleepTimer(dialog.Minutes);
+                    else if (result == DialogResult.No)
+                        SetSleepTimer(0);
+                }
+            };
+            return button;
         }
 
         internal void Toggle(object owner, string text)
@@ -1597,6 +1711,7 @@ internal static class Liturgia
 
         public void Dispose()
         {
+            sleepTimer.Dispose();
             StopInternal();
         }
     }
@@ -2626,7 +2741,7 @@ internal static class Liturgia
             AddField(bar, "Co chcesz czytać", testament, 104);
             AddField(bar, "&Księga", bookList, 210);
             AddField(bar, "&Rozdział", chapterList, 100);
-            AddToolbarButtons(bar, read, listen, stop, save);
+            AddToolbarButtons(bar, read, listen, stop, speech.CreateSleepTimerButton(), save);
             var layout = ReadingLayout(bar, result, status);
             Controls.Add(layout);
 
@@ -2755,6 +2870,7 @@ internal static class Liturgia
                 chapters[book][chapterList.SelectedIndex - 1];
             bool saveRequested = sender == save;
             bool listenRequested = sender == listen;
+            int expirations = speech.SleepExpirations;
             testament.Enabled = bookList.Enabled = chapterList.Enabled = read.Enabled =
                 listen.Enabled = save.Enabled = false;
             try
@@ -2776,7 +2892,7 @@ internal static class Liturgia
                 if (saveRequested && Visible)
                     SaveText(this, status, chapter == WholeBook ? "Zapisz całą księgę do pliku tekstowego" :
                         "Zapisz rozdział Biblii do pliku tekstowego", status.Text, result.Text);
-                else if (listenRequested && Visible)
+                else if (listenRequested && Visible && expirations == speech.SleepExpirations)
                 {
                     string speechText = speechSettings.ReadVerseNumbers ?
                         result.Text : WithoutVerseNumbers(result.Text);
@@ -2872,7 +2988,7 @@ internal static class Liturgia
             AddField(dateBar, "&Miesiąc", month, 115);
             AddField(dateBar, "&Rok", year, 78);
             AddField(dateBar, "C&zęść liturgii", part, 118);
-            AddToolbarButtons(dateBar, read, listen, stop, save);
+            AddToolbarButtons(dateBar, read, listen, stop, speech.CreateSleepTimerButton(), save);
             var layout = ReadingLayout(dateBar, result, status);
             var tabs = new TabControl { Dock = DockStyle.Fill, AccessibleName = "Liturgia i Biblia" };
             var liturgyTab = new TabPage("Liturgia dnia");
@@ -2950,6 +3066,7 @@ internal static class Liturgia
             var selectedPart = (Part)part.SelectedIndex;
             bool saveRequested = sender == save;
             bool listenRequested = sender == listen;
+            int expirations = speech.SleepExpirations;
             read.Enabled = listen.Enabled = save.Enabled = day.Enabled = month.Enabled =
                 year.Enabled = part.Enabled = false;
             try
@@ -2981,7 +3098,8 @@ internal static class Liturgia
                 }
                 if (listenRequested)
                 {
-                    speech.Toggle(this, result.Text);
+                    if (expirations == speech.SleepExpirations)
+                        speech.Toggle(this, result.Text);
                     return;
                 }
                 FocusReading(result);
