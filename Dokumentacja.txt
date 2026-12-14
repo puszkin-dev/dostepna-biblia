@@ -1,5 +1,5 @@
 ﻿Dostępna Biblia
-Wersja 1.1.5.3
+Wersja 1.1.6
 Dokumentacja użytkownika i kompilacji
 
 1. Do czego służy program
@@ -77,18 +77,21 @@ Możesz też ustawić fokus na pasku zakładek i użyć strzałek w lewo i w pra
 
 1) Na liście „Co chcesz czytać” wybierz „Cała Biblia”, „Stary Testament”
    lub „Nowy Testament”. Wybór określa, które księgi pojawią się na liście.
-2) Wybierz księgę i poczekaj na pobranie listy rozdziałów.
-3) Wybierz rozdział, przejdź do „Czytaj” i naciśnij Enter lub Spację.
-   Fokus przejdzie do pola „Tekst Biblii”.
-   Pozycja „0 — Wstęp” jest pierwsza na liście rozdziałów i zaznacza
-   się domyślnie po wyborze księgi. Strzałka w dół pozwala przejść
-   do rozdziału 1. Listy św. Jana mają wspólny wstęp.
-4) Przycisk „Zapisz do TXT” zapisuje wybrany rozdział. Plik zawiera nazwę
-   księgi, numer rozdziału, tekst i adres źródłowy.
+2) Wybierz księgę strzałkami. Fokus pozostanie na liście ksiąg.
+   Jeśli lista jest rozwinięta, zamknij ją Enterem. Naciśnij Enter
+   na zamkniętej liście, aby przejść do wyboru rozdziału.
+3) Domyślnie zaznaczona jest „Całość”. Pozostaw ten wybór, aby przeczytać
+   całą księgę lub list. Strzałką w dół wybierzesz „0 — Wstęp” albo
+   jeden z rozdziałów. Listy św. Jana mają wspólny wstęp.
+4) Wybierz „Czytaj”, aby przejść do pola „Tekst Biblii”, lub
+   „Posłuchaj”, aby uruchomić lektora. Pobranie całej księgi może
+   potrwać dłużej, bo program pobiera kolejne rozdziały.
+5) Przycisk „Zapisz do TXT” zapisuje całą wybraną księgę, wstęp
+   lub pojedynczy rozdział, zależnie od wyboru na liście rozdziałów.
 
 Program pobiera tekst na żądanie. Opcja „Cała Biblia” daje dostęp do
-ksiąg obu testamentów. Zapis TXT obejmuje jeden rozdział. Program nie
-oferuje zbiorczego eksportu całego przekładu.
+ksiąg obu testamentów. Do jednego pliku możesz zapisać najwyżej
+jedną księgę.
 
 5. Zakładka „Losuj cytat”
 
