@@ -119,7 +119,7 @@ final class LiturgyScreen: FormScreen {
     }
 
     private let wheels = CalendarWheels()
-    private let largeDate = ["Wybierz miesiąc", "Wybierz dzień", "Wybierz rok"].map(ChoiceSlider.init)
+    private let largeDate = ["Wybierz miesiąc", "Wybierz dzień", "Wybierz rok"].map { ChoiceSlider($0) }
     private var part = Part.all
     private let partSlider = ChoiceSlider("Część liturgii")
     private var resumeButton = UIButton()

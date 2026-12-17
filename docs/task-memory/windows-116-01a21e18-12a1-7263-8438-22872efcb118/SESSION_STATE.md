@@ -4,8 +4,8 @@ ID zadania: windows-116.
 
 Właściciel zapisu: 01a21e18-12a1-7263-8438-22872efcb118.
 
-Stan zadania: aktywne
+Stan zadania: zamknięte
 
 Specyfikacja: SPEC.md
 
-R-001–007 sprawdzone; etap wyłącznika i zapisu po Win116n (49 + 3 zaliczone na iPhonie 17 Pro). Ostatni krok w R-002/008: wyraźne wartości regulacji rozdziałów, powtórzenie odbioru i instalacja Release; bez zmiany 1.0 (7) ani ustawień konta Apple.
+Koniec. R-001–008 rozliczone w FINAL_REPORT.md i TASK_REQUIREMENTS.md. Wzorzec Windows 1.1.6 (439fe2c), zmiany na ios. Po 3f64992 i 7f2ee65 ostatnia korekta to „Wstęp” i „Rozdział 1” sprawdzone z VoiceOver w Win116p. Release 1.0 (7) podpisany, zainstalowany i uruchomiony na urządzeniu; nie wysłano do Apple. Numer zmienia wyłącznie skrypt na żądanie.

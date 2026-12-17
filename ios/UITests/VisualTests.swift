@@ -48,10 +48,13 @@ final class VisualTests: XCTestCase {
 
     private func reveal(_ element: XCUIElement) {
         let scroll = app.scrollViews.firstMatch
-        for _ in 0..<6 {
-            if scroll.frame.insetBy(dx: 0, dy: 12).contains(element.frame.centerPoint) { return }
+        for _ in 0..<12 {
             let previous = element.frame
-            if previous.midY < scroll.frame.midY { scroll.swipeDown() } else { scroll.swipeUp() }
+            let frame = scroll.frame
+            if frame.contains(previous) || (previous.height > frame.height && frame.contains(previous.centerPoint)) { return }
+            let distance = previous.midY - frame.midY
+            let speed: XCUIGestureVelocity = abs(distance) > frame.height * 1.4 ? .default : .slow
+            if distance < 0 { scroll.swipeDown(velocity: speed) } else { scroll.swipeUp(velocity: speed) }
             if previous == element.frame { break }
         }
     }
@@ -136,6 +139,7 @@ final class VisualTests: XCTestCase {
         let numbers = app.switches["Odczytuj numery wersetów"]
         reveal(numbers)
         XCTAssertTrue(numbers.isHittable)
+        XCTAssertTrue(app.scrollViews.firstMatch.frame.contains(numbers.frame))
         capture("Duży tekst — numery wersetów")
         try app.performAccessibilityAudit(for: [.contrast, .dynamicType, .textClipped])
     }
@@ -225,7 +229,7 @@ final class VisualTests: XCTestCase {
         waitForExpectations(timeout: 30)
         reveal(chapters)
         chapters.adjust(toNormalizedSliderPosition: 1)
-        XCTAssertEqual(chapters.value as? String, "50")
+        XCTAssertEqual(chapters.value as? String, "Rozdział 50")
         reveal(app.buttons["Czytaj"])
         app.buttons["Czytaj"].tap()
         let reader = app.textViews["tekstWyniku"]
@@ -340,7 +344,7 @@ final class VisualTests: XCTestCase {
         expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: chapters)
         waitForExpectations(timeout: 35)
         chapters.adjust(toNormalizedSliderPosition: 1)
-        XCTAssertEqual(chapters.value as? String, "50")
+        XCTAssertEqual(chapters.value as? String, "Rozdział 50")
         capture("02-wybor-ksiegi")
         app.buttons["Czytaj"].tap()
         XCTAssertTrue(app.textViews["tekstWyniku"].waitForExistence(timeout: 35))

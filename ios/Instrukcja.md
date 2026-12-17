@@ -10,7 +10,7 @@ Przy systemowych rozmiarach tekstu z kategorii dostępności zamiast trzech kó�
 
 **Czytaj Biblię.** Wybierz zakres (cała Biblia albo jeden z testamentów) i księgę. Gdy przesuwasz palcem w górę lub w dół na regulacji księgi, VoiceOver pozostaje na niej. Przejdź do wyboru rozdziału gestem w prawo albo stuknij dwukrotnie na księdze. Przy dwukrotnym stuknięciu aplikacja poczeka na listę rozdziałów, o ile nie przeniesiesz fokusu gdzie indziej.
 
-Domyślnie wybrana jest „Całość”, czyli jedna księga lub list wraz ze wstępem. Pierwsze przesunięcie w górę daje „0 — Wstęp”, kolejne rozdział 1 i dalsze. „Czytaj”, „Posłuchaj” i „Zapisz do pliku tekstowego” dotyczą właśnie tego wyboru. Do jednego pliku zapiszesz najwyżej jedną księgę, nie cały przekład.
+Domyślnie wybrana jest „Całość”, czyli jedna księga lub list wraz ze wstępem. Po pierwszym przesunięciu w górę VoiceOver mówi „Wstęp”, po kolejnym „Rozdział 1”, a potem podaje kolejne rozdziały. „Czytaj”, „Posłuchaj” i „Zapisz do pliku tekstowego” dotyczą właśnie tego wyboru. Do jednego pliku zapiszesz najwyżej jedną księgę, nie cały przekład.
 
 Pobieranie długiej księgi może potrwać. Pod formularzem znajdziesz informację, który rozdział jest pobierany. Możesz użyć „Anuluj pobieranie”. Jeśli serwis ograniczy pobieranie, odczekaj wskazany czas. Powtórz czynność bez zmiany księgi i zamykania aplikacji, żeby wykorzystać już pobrane rozdziały. Niepełna księga nie zostanie pokazana ani zapisana jako kompletna.
 

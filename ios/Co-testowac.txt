@@ -1,6 +1,6 @@
 Całe księgi, wyłącznik czasowy i powrót do lektury
 
-1. Na karcie „Czytaj Biblię” wybierz np. List Judy. Przy zmianie księgi VoiceOver powinien pozostać na jej nazwie. Stuknij dwukrotnie, aby przejść do rozdziałów. Sprawdź kolejno „Całość”, „0 — Wstęp” i „1”.
+1. Na karcie „Czytaj Biblię” wybierz np. List Judy. Przy zmianie księgi VoiceOver powinien pozostać na jej nazwie. Stuknij dwukrotnie, aby przejść do rozdziałów. Sprawdź, czy przesuwając palcem w górę, słyszysz kolejno „Całość”, „Wstęp” i „Rozdział 1”, a w dół wracasz w odwrotnej kolejności.
 
 2. Wybierz „Całość”. Wypróbuj „Czytaj”, „Posłuchaj” i „Zapisz do pliku tekstowego”. W Księdze Rut sprawdź, czy w jednym pliku jest wstęp i wszystkie cztery rozdziały. Na liście wersetów sprawdź, czy słyszysz też numer rozdziału.
 

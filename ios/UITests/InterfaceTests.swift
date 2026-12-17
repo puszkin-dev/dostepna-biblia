@@ -364,7 +364,7 @@ final class InterfaceTests: XCTestCase {
         let chapters = app.sliders["Wybierz rozdział"]
         XCTAssertEqual(chapters.value as? String, "Całość")
         chapters.adjust(toNormalizedSliderPosition: 1)
-        XCTAssertEqual(chapters.value as? String, "50")
+        XCTAssertEqual(chapters.value as? String, "Rozdział 50")
         read.tap()
         let field = try result()
         XCTAssertTrue((field.value as? String ?? "").contains("Księga Rodzaju — rozdział 50"))

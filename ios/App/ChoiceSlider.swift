@@ -5,10 +5,12 @@ class ChoiceSlider: UISlider {
     let caption = UILabel()
     private var names: [String] = []
     private let name: String
+    private let spokenValue: (String) -> String
     var onSelect: ((Int) -> Void)?
 
-    init(_ name: String) {
+    init(_ name: String, spokenValue: @escaping (String) -> String = { $0 }) {
         self.name = name
+        self.spokenValue = spokenValue
         super.init(frame: .zero)
         accessibilityLabel = name
         minimumTrackTintColor = BookStyle.accent
@@ -29,14 +31,15 @@ class ChoiceSlider: UISlider {
         minimumValue = 0
         maximumValue = Float(max(1, names.count - 1))
         value = Float(min(max(0, index), max(0, names.count - 1)))
-        caption.text = name + ": " + (accessibilityValue ?? "Brak")
+        caption.text = name + ": " + currentName
         isEnabled = names.count > 1 || informational
     }
+    private var currentName: String {
+        let index = Int(value.rounded())
+        return names.indices.contains(index) ? names[index] : "Brak"
+    }
     override var accessibilityValue: String? {
-        get {
-            let index = Int(value.rounded())
-            return names.indices.contains(index) ? names[index] : "Brak"
-        }
+        get { spokenValue(currentName) }
         set { super.accessibilityValue = newValue }
     }
     override func accessibilityIncrement() { select(Int(value.rounded()) + 1) }

@@ -107,13 +107,16 @@ final class VoiceOverTests: XCTestCase {
         XCTAssertTrue(selection.contains("Całość") && selection.contains("regulacja"), selection)
         app.swipeUp()
         let intro = try voice.currentSpeech().utterance
-        XCTAssertTrue(intro.contains("Wstęp"), intro)
+        XCTAssertEqual(intro, "Wstęp")
         app.swipeUp()
-        XCTAssertEqual(chapter.value as? String, "1")
+        let first = try voice.currentSpeech().utterance
+        XCTAssertEqual(first, "Rozdział 1")
+        XCTAssertEqual(chapter.value as? String, "Rozdział 1")
         app.swipeDown()
+        XCTAssertEqual(try voice.currentSpeech().utterance, "Wstęp")
         app.swipeDown()
         XCTAssertEqual(chapter.value as? String, "Całość")
-        print("Wybór: \(choice); \(selection); \(intro)")
+        print("Wybór: \(choice); \(selection); \(intro); \(first)")
         try voice.disable()
         app.buttons["Czytaj"].tap()
         let text = app.textViews["tekstWyniku"]

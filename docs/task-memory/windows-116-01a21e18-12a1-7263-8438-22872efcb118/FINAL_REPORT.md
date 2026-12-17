@@ -1,14 +1,22 @@
 # Windows 1.1.6 → iPhone
 
-Księgi, odliczanie i powrót do lektury po próbach na iPhonie 17 Pro. Przed zamknięciem R-008.
+Zakres: siedem zmian Windows od 2f450d8 do 439fe2c8985cd2abb38c4a8db41ca16f1e057771 (1.1.6). Nie scalano ani nie przesuwano main. Na gałęzi ios: 3f64992 — cała księga, 7f2ee65 — odliczanie i ostatnia lektura. Ostatnia korekta to słyszalne „Wstęp” i „Rozdział 1” zamiast technicznego zera i samej liczby.
+
+**Jak korzystać.** Na karcie Czytaj Biblię reguluj księgę; dwukrotne stuknięcie kieruje do regulacji z domyślną pozycją Całość. Obejmuje ona jedną księgę z wprowadzeniem. Wybierz Czytaj, Posłuchaj lub Zapisz do pliku tekstowego. Wyłącznik otworzysz pod Posłuchaj albo obok przycisków lektora. Wybierz czas i włącz Odliczanie. Po przerwie przycisk z tytułem ostatniej lektury znajdziesz u góry Liturgii. Pełny opis w ios/Instrukcja.md, scenariusze dla testerów wyłącznie z tej zmiany w ios/Co-testowac.txt.
+
+**Wygląd.** Zachowano pięć kart, w jasnym motywie kremowe tło i ciemną zieleń, w ciemnym grafit z ciepłym złotym akcentem. Wyłącznik w czytniku jest ostatnim przyciskiem po prawej. Na małym ekranie ikony zastępują długie podpisy sterowania, a VoiceOver zachowuje pełne nazwy. Druga regulacja minut dostała osobny widoczny podpis. Przy największym tekście przełącznik schodzi pod etykietę. Oceniono zrzuty aplikacji na iPhonie 17 Pro i symulatorze SE; nie jest to ocena przez osobę widzącą.
+
+**Zakres prób.** Odczyty VoiceOver pochodzą z rzeczywistej usługi iOS na iPhonie (XCTest), nie z samej kontroli kodu. W dwóch próbach rzeczywistego odliczania przez minutę automat odnotował przycisk wznowienia po 60,33 i 63,31 s; to moment wykrycia przez test, nie pomiar ostatniej próbki dźwięku. Osobno wywołano upływ czasu kontrolnie w testach stanu. Wykryto i naprawiono awarię przy próbie odczytu zegara MP3 przed pierwszą ramką. Pozostają ostrzeżenia narzędzi o synchronicznej obsłudze sesji audio i układzie UIKit w próbie wielokrotnych zmian silnika. Test tych przełączeń przeszedł, nie jest to gwarancja braku opóźnień na wszystkich urządzeniach.
+
+**Granice.** Nie zamawiano nowej syntezy w Eleven Labs: wykorzystano istniejący plik „Pokój wam.” do testu dekodera. Nie powtarzano wszystkich 73 pobrań, pracy z fizyczną klawiaturą, słuchawkami, blokadą telefonu ani restartu systemu; zamykano i otwierano samą aplikację. W razie HTTP 429 trzeba uszanować przerwę serwisu. Zapis gotowych rozdziałów do ponowienia jest w pamięci, dotyczy tej samej księgi w trakcie sesji. Zapis ostatniego odsłuchu jest lokalny i trwały. Nie zmieniano systemowej blokady obrotu ani grup TestFlight. Nie publikowano w Apple.
 
 | ID | Status | Wynik i dowód lub przyczyna braku |
 |---|---|---|
 | R-001 | gotowe | Porównano oba pliki i poprawki pośrednie. Windows 1.1.6, 439fe2c. |
-| R-002 | gotowe | Win116e: iPhone 17 Pro, VoiceOver: List Judy → aktywacja → Wybierz rozdział Całość regulacja → 0 — Wstęp → 1. |
+| R-002 | gotowe | Win116p: iPhone 17 Pro, VoiceOver po zmianie księgi nadal mówi „List Judy”. Po aktywacji: „Wybierz rozdział Całość regulacja” → „Wstęp” → „Rozdział 1”, w dół „Wstęp” i powrót do Całości. Regulacja do „Rozdział 50” otworzyła Rdz 50. |
 | R-003 | gotowe | Win116a/b i n: próby przerwania i dokończenia, anulowanie, jeden adres, numeracja i plik. Win116e/h: odczyt, słuchanie i nawigacja w Liście Judy. Win116j: rzeczywista Księga Rut z 4 rozdziałami i wstępem, pełny zapis UTF-8. Win116k: Rdz 50. |
 | R-004 | gotowe | Win116j/m, iPhone 17 Pro: głos VoiceOver „Własna liczba minut 20 min regulacja” → „21 min”; „Odliczanie Przełącznik wyłączone” → „włączone”. Obie karty, anulowanie zmiany, ustawienie od nowa i wyłączenie. Audyt XCTest obu stanów formularza. Win116n: granice i błędne wartości. |
 | R-005 | gotowe | Win116h/m: rzeczywista minuta w czytniku na iPhonie. Win116n: pauza już trwa, mowa w przygotowaniu, odpowiedź po terminie, arkusz w czasie pobierania, początek i koniec prawdziwego MP3. Win116k: przejście w tło i powrót. |
 | R-006 | gotowe | Win116h/j/m: restart procesu po pauzie czasowej i ręcznej, bez samoczynnego startu. Win116n: zapis i powrót do fragmentu i znaku, koniec usuwa zapis, odrzucenie uszkodzonych danych, starszy format Eleven Labs. Bez nowej płatnej generacji. |
 | R-007 | gotowe | Win116h/m: przycisk z tytułem, właściwa karta, List Judy i Całość. Win116j/m: VO „Wznów ostatnie czytanie 2026-11-29 - Psalm Przycisk”, dwukrotne stuknięcie, odtworzenie i powrót do daty i części. Przywracanie z zapisanego tekstu, nie z nowego żądania o treść. |
-| R-008 | w_toku | Win116n: iPhone, 49 prób natywnych i 3 interfejsu. SE: Win116light, AXfinal, SEplus, SEend. Mapa, instrukcja i tekst do testów. Trwa dopracowanie nazw w suwaku rozdziałów i końcowa weryfikacja wydania. |
+| R-008 | gotowe | Win116n na iPhonie: 49 prób natywnych + 3 interfejsu. Po korekcie nazw Win116p: 2 + 2. Symulator SE: Win116light, AXfinal, SEplus, SEend i SEfull2, w tym obrót i regulacja czcionki. pytest: Mac 17/17; Windows 9/9 dostępnych. Mapa, instrukcja i tekst do testów aktualne. Release 1.0 (7) podpisany, zainstalowany i uruchomiony na iPhonie. Bez wysyłki. |

@@ -10,7 +10,10 @@ final class BibleScreen: FormScreen {
     private var cache: [Book: [Int]] = [:]
     private let scopeSlider = ChoiceSlider("Co chcesz czytać")
     private let bookSlider = BookSlider("Wybierz księgę")
-    private let chapterSlider = ChoiceSlider("Wybierz rozdział")
+    // Po regulacji VoiceOver odczytuje samą wartość, bez etykiety suwaka.
+    private let chapterSlider = ChoiceSlider("Wybierz rozdział") { value in
+        Int(value) == nil ? value : "Rozdział \(value)"
+    }
     private var chapterTask: Task<Void, Never>?
     private var loader: BookLoader?
     private var focusRequested = false
@@ -62,7 +65,7 @@ final class BibleScreen: FormScreen {
     override func refresh() {
         scopeSlider.show(scopes, index: scope)
         bookSlider.show(books.map(\.name), index: selectedBook)
-        let names = chapters.map { $0 == 0 ? "0 — Wstęp" : String($0) }
+        let names = chapters.map { $0 == 0 ? "Wstęp" : String($0) }
         chapterSlider.show(chapters.isEmpty ? [] : ["Całość"] + names, index: selectedChapter)
         cancel.isHidden = !busy
         listen.isEnabled = !chapters.isEmpty
