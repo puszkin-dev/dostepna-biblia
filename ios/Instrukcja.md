@@ -10,7 +10,9 @@ Przy systemowych rozmiarach tekstu z kategorii dostępności zamiast trzech kó�
 
 **Czytaj Biblię.** Wybierz zakres (cała Biblia albo jeden z testamentów) i księgę. Gdy przesuwasz palcem w górę lub w dół na regulacji księgi, VoiceOver pozostaje na niej. Przejdź do wyboru rozdziału gestem w prawo albo stuknij dwukrotnie na księdze. Przy dwukrotnym stuknięciu aplikacja poczeka na listę rozdziałów, o ile nie przeniesiesz fokusu gdzie indziej.
 
-Domyślnie wybrana jest „Całość”, czyli jedna księga lub list wraz ze wstępem. Po pierwszym przesunięciu w górę VoiceOver mówi „Wstęp”, po kolejnym „Rozdział 1”, a potem podaje kolejne rozdziały. „Czytaj”, „Posłuchaj” i „Zapisz do pliku tekstowego” dotyczą właśnie tego wyboru. Do jednego pliku zapiszesz najwyżej jedną księgę, nie cały przekład.
+Domyślnie wybrana jest „Całość”, czyli jedna księga lub list wraz z dostępnym wstępem. Po pierwszym przesunięciu w górę VoiceOver mówi „Wstęp”, po kolejnym „Rozdział 1”, a potem podaje kolejne rozdziały. „Czytaj”, „Posłuchaj” i „Zapisz do pliku tekstowego” dotyczą właśnie tego wyboru. Do jednego pliku zapiszesz najwyżej jedną księgę, nie cały przekład.
+
+Księgi Ezdrasza i Nehemiasza mają wspólny wstęp. Dotyczy to też obu Ksiąg Samuela, obu Ksiąg Królewskich, obu Ksiąg Kronik i Listów św. Jana. Wstęp znajdziesz przy każdej z tych ksiąg. Rozdziały udostępniane razem na jednej stronie wybiera się osobno, np. 15 i 16 w Drugiej Księdze Samuela oraz 42 i 43 u Jeremiasza.
 
 Pobieranie długiej księgi może potrwać. Pod formularzem znajdziesz informację, który rozdział jest pobierany. Możesz użyć „Anuluj pobieranie”. Jeśli serwis ograniczy pobieranie, odczekaj wskazany czas. Powtórz czynność bez zmiany księgi i zamykania aplikacji, żeby wykorzystać już pobrane rozdziały. Niepełna księga nie zostanie pokazana ani zapisana jako kompletna.
 

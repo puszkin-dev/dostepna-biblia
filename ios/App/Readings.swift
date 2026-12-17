@@ -7,6 +7,14 @@ struct ReaderError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+private extension Array where Element == Int {
+    /// Zero oznacza opcjonalny wstęp. Rozdziały muszą zaczynać się od 1 i nie mieć luk.
+    var isChapterList: Bool {
+        let chapters = first == 0 ? dropFirst() : self[...]
+        return !chapters.isEmpty && chapters.enumerated().allSatisfy { $0.element == $0.offset + 1 }
+    }
+}
+
 struct Reading: Equatable, Codable {
     let name: String
     let text: String
@@ -28,8 +36,8 @@ struct Reading: Equatable, Codable {
         }
         switch origin {
         case .bible(let code, let chapters, let selected):
-            return Book.all.contains { $0.code == code } && chapters.count > 1
-                && chapters.elementsEqual(chapters.indices) && (selected.map(chapters.contains) ?? true)
+            return Book.all.contains { $0.code == code } && chapters.isChapterList
+                && (selected.map(chapters.contains) ?? true)
         case .liturgy(let date, _):
             return (2000...ReadingDate().year + 1).contains(date.year)
                 && (1...12).contains(date.month) && (1...date.lastDay).contains(date.day)
@@ -68,7 +76,19 @@ final class BookLoader {
     let numbers: [Int]
     private let service: BibleService
     private var ready: [Int: Reading] = [:]
+    private var indexPage: (url: URL, data: Data)?
     private var lastPage: (url: URL, data: Data)?
+
+    /// Strona spisu zawiera także pierwszy rozdział. Nie pobieraj jej ponownie po wstępie.
+    static func open(_ book: Book, service: BibleService) async throws -> BookLoader {
+        let url = try service.chapterURL(book, 1)
+        let data = try await service.fetch(url)
+        try Task.checkCancellation()
+        let numbers = try await BibleService { _ in data }.chapters(book)
+        let loader = BookLoader(book: book, numbers: numbers, service: service)
+        loader.indexPage = (url, data)
+        return loader
+    }
 
     init(book: Book, numbers: [Int], service: BibleService) {
         self.book = book
@@ -79,10 +99,16 @@ final class BookLoader {
     private func chapter(_ number: Int) async throws -> Reading {
         if let value = ready[number] { return value }
         let url = try service.chapterURL(book, number)
-        // Wstęp i treść krótkiego listu lub Rdz 49 i 50 bywają pod jednym adresem.
+        // Dwa kolejne rozdziały lub wstęp i treść listu bywają pod jednym adresem.
         let data: Data
-        if let lastPage, lastPage.url == url { data = lastPage.data }
-        else { data = try await service.fetch(url) }
+        if let indexPage, indexPage.url == url {
+            data = indexPage.data
+            self.indexPage = nil
+        } else if let lastPage, lastPage.url == url {
+            data = lastPage.data
+        } else {
+            data = try await service.fetch(url)
+        }
         try Task.checkCancellation()
         var value = try await BibleService { _ in data }.chapter(book, number)
         try Task.checkCancellation()
@@ -93,7 +119,7 @@ final class BookLoader {
     }
 
     func load(_ selected: Int?, progress: (String) -> Void) async throws -> Reading {
-        guard !numbers.isEmpty, numbers.elementsEqual(numbers.indices), numbers.count > 1 else {
+        guard numbers.isChapterList, let total = numbers.last else {
             throw ReaderError("Brak pełnej listy rozdziałów.")
         }
         if let selected {
@@ -105,7 +131,7 @@ final class BookLoader {
         var offset = 0
         for number in numbers {
             try Task.checkCancellation()
-            let label = number == 0 ? "wstęp" : "rozdział \(number) z \(numbers.count - 1)"
+            let label = number == 0 ? "wstęp" : "rozdział \(number) z \(total)"
             progress("Pobieranie całej księgi: \(label)…")
             let part: Reading
             do { part = try await chapter(number) }
@@ -451,17 +477,32 @@ struct BibleService {
     }
 
     func chapters(_ book: Book) async throws -> [Int] {
-        let page = try await document(address("/czytaj/\(book.code)/1/"))
+        let page = try await document(chapterURL(book, 1))
         var numbers = try page.select(".chapter-selector a").compactMap { try Int($0.text()) }
-        guard !numbers.isEmpty, numbers.elementsEqual(numbers.indices) else {
+        if numbers == [0], Self.singleChapterBooks.contains(book.code) { numbers.append(1) }
+        if numbers.first == 1, Self.sharedIntros[book.code] != nil { numbers.insert(0, at: 0) }
+        if let next = Self.continuations[book.code], let index = numbers.firstIndex(of: next - 1),
+           !numbers.contains(next) {
+            numbers.insert(next, at: index + 1)
+        }
+        guard numbers.isChapterList else {
             throw ReaderError("Nie udało się odczytać pełnej listy rozdziałów.")
         }
-        if numbers == [0] { numbers.append(1) }
-        if book.code == "Rdz", numbers.last == 49 { numbers.append(50) }
         return numbers
     }
 
     private static let singleChapterBooks = ["Ab", "Flm", "Jud", "2-J", "3-J"]
+    // Źródło publikuje wspólne wprowadzenie tylko przy pierwszej księdze danej grupy.
+    private static let sharedIntros: [String: (source: String, description: String)] = [
+        "2-Sm": ("1-Sm", "Ksiąg Samuela"),
+        "2-Krl": ("1-Krl", "Ksiąg Królewskich"),
+        "2-Krn": ("1-Krn", "Ksiąg Kronik"),
+        "Ne": ("Ezd", "Ksiąg Ezdrasza i Nehemiasza"),
+        "2-J": ("1-J", "Listów św. Jana"),
+        "3-J": ("1-J", "Listów św. Jana")
+    ]
+    // Tylko potwierdzone połączenia. Nie uzupełniamy nieznanych luk w spisie.
+    private static let continuations = ["Rdz": 50, "2-Sm": 16, "Jer": 43]
 
     func chaptersForSearch(_ ref: SearchHit.Chapter) async throws -> [Reading] {
         let code = ref.book.code
@@ -471,7 +512,7 @@ struct BibleService {
         }
         let candidates: [Int]
         if ref.number == 0 && Self.singleChapterBooks.contains(code) { candidates = [0, 1] }
-        else if ref.number == 49 && code == "Rdz" { candidates = [49, 50] }
+        else if let next = Self.continuations[code], ref.number == next - 1 { candidates = [next - 1, next] }
         else { return [try await chapter(ref.book, ref.number)] }
 
         // Dwa logiczne rozdziały pod jednym adresem. Pobierz stronę tylko raz.
@@ -489,16 +530,18 @@ struct BibleService {
     private static let noChapter = "TwojaBiblia.pl nie udostępnia tekstu tego rozdziału."
 
     func chapterURL(_ book: Book, _ number: Int) throws -> URL {
-        let shared = number == 0 && ["2-J", "3-J"].contains(book.code)
-        let code = shared ? "1-J" : book.code
-        let index = Self.singleChapterBooks.contains(code) ? 0 : (code == "Rdz" && number == 50 ? 49 : number)
+        let code = number == 0 ? Self.sharedIntros[book.code]?.source ?? book.code : book.code
+        let index: Int
+        if Self.singleChapterBooks.contains(code) { index = 0 }
+        else if Self.continuations[code] == number { index = number - 1 }
+        else { index = number }
         return try address("/czytaj/\(code)/\(index)/")
     }
 
     func chapter(_ book: Book, _ number: Int) async throws -> Reading {
         let url = try chapterURL(book, number)
-        let shared = number == 0 && ["2-J", "3-J"].contains(book.code)
-        let code = shared ? "1-J" : book.code
+        let shared = number == 0 ? Self.sharedIntros[book.code] : nil
+        let code = shared?.source ?? book.code
         let combined = Self.singleChapterBooks.contains(code)
         let index = url.lastPathComponent
         let page = try await document(url)
@@ -506,7 +549,8 @@ struct BibleService {
         var paragraphs: [String] = []
         var titles = 0
         let start = ["2-J", "3-J"].contains(code) ? 1 : 2
-        var lastChapter = false
+        let continuation = Self.continuations[code].flatMap { index == String($0 - 1) ? $0 : nil }
+        var afterBoundary = false
         for node in try page.select("p[data-chapter=\(index)]") {
             if node.hasClass("A5-KSIEGATYTUL") {
                 titles += 1
@@ -514,12 +558,22 @@ struct BibleService {
                 continue
             }
             if combined && number > 0 && titles < start { continue }
-            if code == "Rdz", index == "49" {
-                if node.hasClass("inicjal2znaki"), try node.select("span.num").map({ try $0.text() }) == ["5", "0"] {
-                    lastChapter = true
-                    continue
+            if let continuation {
+                if !afterBoundary, node.hasClass("inicjal2znaki") {
+                    let marks = try node.select("span.num")
+                    let digits = try marks.map { try $0.text() }
+                    // Osobny inicjał (Rdz 50) lub numer przed pierwszym wersetem (2 Sm 16, Jr 43).
+                    if digits == String(continuation).map(String.init),
+                       try node.text().filter({ !$0.isWhitespace }) == String(continuation) {
+                        afterBoundary = true
+                        continue
+                    }
+                    if digits.starts(with: [String(continuation), "1"]) {
+                        afterBoundary = true
+                        try marks.first()?.remove()
+                    }
                 }
-                if lastChapter != (number == 50) { continue }
+                if afterBoundary != (number == continuation) { continue }
             }
             guard !node.hasClass("initial") else { continue }
             if node.hasClass("inicjal2znaki"), try node.text().allSatisfy({ $0.isNumber || $0.isWhitespace }) { continue }
@@ -531,12 +585,22 @@ struct BibleService {
                     }
                 }
             }
-            let text = try plain(node)
+            var text = try plain(node)
+            // W Lamentacjach źródło skleja nazwę litery z numerem, np. „Bet2”.
+            if code == "Lm", number > 0,
+               node.hasClass("A4tekstBIBLALAMENTACJE2") || node.hasClass("A4tekstBIBLALAMENTACJE") {
+                text = text.replacingOccurrences(of: #"^(\p{L}+)([0-9]+)(?=\s)"#,
+                    with: "$1 \u{E000}$2\u{E001}", options: .regularExpression)
+            }
+            // Ostatni werset Rdz 50 jest zwykłym tekstem sformatowanym jak wstęp.
+            if code == "Rdz", number == 50, node.hasClass("A4WSTEPtekst"), text.hasPrefix("26 ") {
+                text = "\u{E000}26\u{E001}" + text.dropFirst(2)
+            }
             if !text.isEmpty { paragraphs.append(text) }
         }
         guard !paragraphs.isEmpty else { throw ReaderError(Self.noChapter) }
         let title = book.name + (number == 0 ? " — wstęp" : " — rozdział \(number)")
-        if shared { paragraphs.insert("Wspólny wstęp do Listów św. Jana.", at: 0) }
+        if let shared { paragraphs.insert("Wspólny wstęp do \(shared.description).", at: 0) }
         let marked = ([title] + paragraphs + [Self.source + "\n" + url.absoluteString]).joined(separator: "\n\n") as NSString
         let markers = try NSRegularExpression(pattern: "\u{E000}([0-9]+)\u{E001}")
         let clean = NSMutableString(capacity: marked.length)

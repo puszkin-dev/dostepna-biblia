@@ -122,10 +122,11 @@ final class BibleScreen: FormScreen {
         chapterTask = Task {
             do {
                 try await Task.sleep(nanoseconds: 300_000_000)
-                let numbers = try await service.chapters(book)
+                let source = try await BookLoader.open(book, service: service)
                 try Task.checkCancellation()
-                cache[book] = numbers
-                chapters = numbers
+                loader = source
+                cache[book] = source.numbers
+                chapters = source.numbers
                 status.text = "Wybierz księgę i rozdział."
             } catch {
                 guard !Task.isCancelled else { return }

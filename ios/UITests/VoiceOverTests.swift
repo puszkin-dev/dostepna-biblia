@@ -73,6 +73,88 @@ final class VoiceOverTests: XCTestCase {
         XCTAssertTrue((app.pickerWheels["Wybierz miesiąc"].value as? String ?? "").hasPrefix("listopad"))
     }
 
+    func testNehemiaszZeWspolnymWstepem() throws {
+        try checkBook("Księga Nehemiasza", last: nil)
+    }
+
+    // Osobna próba na żądanie: łącznie ponad 60 stron z serwisu z limitem zapytań.
+    #if PELNY_AUDYT_KSIAG
+    func testCalaDrugaKrolewska() throws {
+        try checkBook("2 Księga Królewska", last: 25)
+    }
+
+    func testCalaDrugaKronik() throws {
+        try checkBook("2 Księga Kronik", last: 36)
+    }
+    #endif
+
+    private func checkBook(_ name: String, last: Int?) throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(pl)", "-AppleLocale", "pl_PL", "-silnikEleven", "NO"]
+        let voice = XCUIDevice.shared.voiceOverService
+        let original = voice.isEnabled
+        defer {
+            if original && !voice.isEnabled { try? voice.enable() }
+            if !original && voice.isEnabled { try? voice.disable() }
+        }
+        if original { try voice.disable() }
+        app.launch()
+        app.tabBars.buttons["Czytaj Biblię"].tap()
+        let book = app.sliders["Wybierz księgę"]
+        let chapter = app.sliders["Wybierz rozdział"]
+        // XCUITest nie trafia dokładnie w jedną z 73 pozycji na krótkiej ścieżce.
+        let nearby = ["Księga Rut", "1 Księga Samuela", "2 Księga Samuela",
+                      "1 Księga Królewska", "2 Księga Królewska", "1 Księga Kronik",
+                      "2 Księga Kronik", "Księga Ezdrasza", "Księga Nehemiasza",
+                      "Księga Tobiasza", "Księga Judyty", "Księga Estery", "1 Księga Machabejska"]
+        let target = try XCTUnwrap(nearby.firstIndex(of: name))
+        book.adjust(toNormalizedSliderPosition: CGFloat(target + 2) / 72)
+        try voice.enable()
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        book.coordinate(withNormalizedOffset: center).tap()
+        for _ in 0..<5 {
+            let current = try XCTUnwrap(book.value as? String)
+            let index = try XCTUnwrap(nearby.firstIndex(of: current), current)
+            if index == target { break }
+            if index < target { app.swipeUp() } else { app.swipeDown() }
+        }
+        XCTAssertEqual(book.value as? String, name)
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'Całość' AND enabled == true"), object: chapter)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 25), .completed, app.debugDescription)
+        app.coordinate(withNormalizedOffset: center).doubleTap()
+        let whole = try voice.currentSpeech().utterance
+        XCTAssertTrue(whole.contains("Całość"), whole)
+        app.swipeUp()
+        let intro = try voice.currentSpeech().utterance
+        XCTAssertEqual(intro, "Wstęp")
+        app.swipeUp()
+        let first = try voice.currentSpeech().utterance
+        XCTAssertEqual(first, "Rozdział 1")
+        print("\(name) VO: \(whole); \(intro); \(first)")
+        if last != nil {
+            app.swipeDown()
+            app.swipeDown()
+            XCTAssertEqual(chapter.value as? String, "Całość")
+        }
+        try voice.disable()
+        app.buttons["Czytaj"].tap()
+        let reader = app.textViews["tekstWyniku"]
+        XCTAssertTrue(reader.waitForExistence(timeout: 60), app.debugDescription)
+        let text = try XCTUnwrap(reader.value as? String)
+        if let last {
+            XCTAssertTrue(text.contains("Wspólny wstęp"))
+            for number in 1...last {
+                XCTAssertTrue(text.contains("\(name) — rozdział \(number)\n"), "Brak rozdziału \(number)")
+            }
+            print("\(name): odczytano wstęp i \(last) rozdziałów.")
+        } else {
+            XCTAssertTrue(text.contains("\(name) — rozdział 1"))
+            XCTAssertTrue(text.contains("Słowa Nehemiasza"))
+        }
+        XCTAssertTrue(app.buttons["Przejdź do wersetu"].exists)
+    }
+
     func testCalyListIFokusKsiazki() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

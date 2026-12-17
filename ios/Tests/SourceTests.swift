@@ -3,12 +3,82 @@ import XCTest
 
 /// Próby integracyjne z żywym źródłem; wymagają internetu i dostępnego kalendarza.
 final class SourceTests: XCTestCase {
+    /// Odtwarzanie kontrolne pobranych wcześniej odpowiedzi bez kolejnych 73 żądań.
+    /// Pliki KOD-NUMER.html pozostają w pamięci podręcznej testera, poza paczką aplikacji.
+    @MainActor func testPrzykladyKsiagZPamieciPodrecznej() async throws {
+        let directory = URL.cachesDirectory.appendingPathComponent("ProbyKsiag", isDirectory: true)
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: directory.path),
+                          "Brak lokalnych próbek w Library/Caches/ProbyKsiag.")
+        let service = BibleService { url in
+            let code = url.deletingLastPathComponent().lastPathComponent
+            return try Data(contentsOf: directory.appendingPathComponent("\(code)-\(url.lastPathComponent).html"))
+        }
+        let boundaries = ["Rdz": (49, 33, 26), "2-Sm": (15, 37, 23), "Jer": (42, 22, 13)]
+        var checked = 0
+        for book in Book.all {
+            do {
+                let loader = try await BookLoader.open(book, service: service)
+                let chapters = loader.numbers
+                let first = try await loader.load(1) { _ in }
+                XCTAssertTrue(first.validForPlayback, book.code)
+                XCTAssertFalse(first.verses.isEmpty, book.code)
+                XCTAssertTrue(first.text.contains(book.name + " — rozdział 1"), book.code)
+                if book.code == "Lm" { XCTAssertEqual(first.verses.map(\.number), Array(1...22)) }
+                if ["Ne", "2-Sm", "2-Krl", "2-Krn"].contains(book.code) {
+                    let intro = try await loader.load(0) { _ in }
+                    XCTAssertTrue(intro.text.contains("Wspólny wstęp do"))
+                    XCTAssertGreaterThan(intro.text.count, 500)
+                }
+                if let (number, end, nextEnd) = boundaries[book.code] {
+                    let before = try await loader.load(number) { _ in }
+                    let after = try await loader.load(number + 1) { _ in }
+                    XCTAssertEqual(before.verses.last?.number, end, book.code)
+                    XCTAssertEqual(after.verses.map(\.number), Array(1...nextEnd), book.code)
+                    let start = try XCTUnwrap(after.verses.first)
+                    let sample = String(after.excerpt(start).prefix(25))
+                    XCTAssertFalse(sample.isEmpty)
+                    XCTAssertFalse(before.text.contains(sample), book.code)
+                }
+                print("Próba księgi \(book.code): pozycji \(chapters.count), wersetów w rozdziale 1: \(first.verses.count).")
+                checked += 1
+            } catch {
+                XCTFail("\(book.code): \(error.localizedDescription)")
+            }
+        }
+        XCTAssertEqual(checked, 73)
+    }
+
+    @MainActor func testRozdzialyBezOsobnegoWstepu() async throws {
+        let service = BibleService()
+        for (code, last) in [("2-Krl", 25), ("2-Krn", 36), ("Ne", 13)] {
+            let book = try XCTUnwrap(Book.all.first { $0.code == code })
+            let loader = try await BookLoader.open(book, service: service)
+            XCTAssertEqual(loader.numbers, Array(0...last))
+            let intro = try await loader.load(0) { _ in }
+            XCTAssertTrue(intro.text.contains("Wspólny wstęp"), book.code)
+            let first = try await loader.load(1) { _ in }
+            XCTAssertTrue(first.validForPlayback)
+            let result = try await loader.load(last) { _ in }
+            XCTAssertTrue(result.validForPlayback)
+            XCTAssertFalse(result.verses.isEmpty)
+            print("Koniec księgi: \(result.name), \(result.verses.count) wersetów.")
+            if code == "Ne" {
+                let whole = try await loader.load(nil) { _ in }
+                XCTAssertTrue(whole.text.hasPrefix(intro.text))
+                XCTAssertTrue(whole.text.hasSuffix(result.text))
+                XCTAssertEqual(Set(whole.verses.compactMap(\.chapter)), Set(1...last))
+                XCTAssertTrue(whole.validForPlayback)
+                print("Nehemiasz: całość z wprowadzeniem i 13 rozdziałami.")
+            }
+        }
+    }
+
     @MainActor func testCalaKsiegaRuty() async throws {
         let service = BibleService()
         let book = try XCTUnwrap(Book.all.first { $0.code == "Rt" })
-        let chapters = try await service.chapters(book)
+        let loader = try await BookLoader.open(book, service: service)
+        let chapters = loader.numbers
         XCTAssertEqual(chapters, [0, 1, 2, 3, 4])
-        let loader = BookLoader(book: book, numbers: chapters, service: service)
         let value = try await loader.load(nil) { _ in }
         XCTAssertEqual(value.name, "Księga Rut — całość")
         XCTAssertEqual(value.verses.filter { $0.number == 1 }.compactMap(\.chapter), [1, 2, 3, 4])

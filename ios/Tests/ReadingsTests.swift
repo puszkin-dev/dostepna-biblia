@@ -376,6 +376,72 @@ final class ReadingsTests: XCTestCase {
         XCTAssertFalse(body.text.contains("szum"))
     }
 
+    @MainActor func testListaOdJedynkiCalyTekstIPowrot() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for (code, last, intro) in [("Ne", 13, "Ezd"), ("2-Krl", 25, "1-Krl"), ("2-Krn", 36, "1-Krn"), ("Rt", 4, "")] {
+            let book = try XCTUnwrap(Book.all.first { $0.code == code })
+            let contents = (1...last).map { "<a>\($0)</a>" }.joined()
+            var requests: [Int] = []
+            let service = BibleService { url in
+                let n = try XCTUnwrap(Int(url.lastPathComponent))
+                requests.append(n)
+                XCTAssertEqual(url.deletingLastPathComponent().lastPathComponent, n == 0 ? intro : code)
+                return Data("""
+                <div class="chapter-selector">\(contents)</div>
+                <p data-chapter="\(n)"><span class="num">1</span> Tekst \(code) \(n).</p>
+                """.utf8)
+            }
+            let loader = try await BookLoader.open(book, service: service)
+            let numbers = loader.numbers
+            XCTAssertEqual(numbers, Array((intro.isEmpty ? 1 : 0)...last))
+            let first = try await loader.load(1) { _ in }
+            XCTAssertTrue(first.validForPlayback)
+            var messages: [String] = []
+            let whole = try await loader.load(nil) { messages.append($0) }
+            XCTAssertEqual(requests, [1] + numbers.filter { $0 != 1 })
+            XCTAssertTrue(messages.last?.contains("rozdział \(last) z \(last)") == true)
+            XCTAssertEqual(whole.verses.compactMap(\.chapter), Array(1...last))
+            XCTAssertEqual(whole.text.contains("Wspólny wstęp"), !intro.isEmpty)
+            XCTAssertTrue(whole.text.contains(first.text))
+            XCTAssertTrue(whole.text.contains("Tekst \(code) \(last)."))
+            let saved = ReadingBookmark(id: UUID(), title: whole.name, parts: [whole.text], voice: "próba",
+                                        model: ReadingBookmark.localModel, chapter: whole)
+            try JSONEncoder().encode(saved).write(to: directory.appendingPathComponent("sesja.json"))
+            XCTAssertEqual(ReadingBookmark.load(from: directory)?.0.original, whole)
+            let screen = BibleScreen()
+            screen.restore(first, code: code, chapters: numbers, selected: 1)
+            let slider = try XCTUnwrap(screen.choices.arrangedSubviews.compactMap { $0 as? UISlider }.last)
+            XCTAssertEqual(slider.accessibilityValue, "Rozdział 1")
+            slider.accessibilityDecrement()
+            if !intro.isEmpty {
+                XCTAssertEqual(slider.accessibilityValue, "Wstęp")
+                slider.accessibilityDecrement()
+            }
+            XCTAssertEqual(slider.accessibilityValue, "Całość")
+            var invalid = whole
+            invalid.origin = .bible(code: code, chapters: numbers, selected: intro.isEmpty ? 0 : last + 1)
+            XCTAssertFalse(invalid.validForPlayback)
+        }
+    }
+
+    func testOznaczeniaWersetowLamentacji() async throws {
+        let book = try XCTUnwrap(Book.all.first { $0.code == "Lm" })
+        let html = """
+        <p data-chapter="1"><span class="num">1</span> Zwykła liczba 30.</p>
+        <p data-chapter="1" class="A4tekstBIBLALAMENTACJE2">Bet2  Drugi werset.</p>
+        <p data-chapter="1" class="A4tekstBIBLALAMENTACJE">Lamed12  Dwunasty werset.</p>
+        """
+        let reading = try await BibleService { _ in Data(html.utf8) }.chapter(book, 1)
+        XCTAssertEqual(reading.verses.map(\.number), [1, 2, 12])
+        XCTAssertEqual(reading.excerpt(try XCTUnwrap(reading.verses.last)), "Dwunasty werset.")
+        let spoken = reading.speechText(readVerseNumbers: false)
+        XCTAssertFalse(spoken.contains("12"))
+        XCTAssertTrue(spoken.contains("Lamed"))
+        XCTAssertTrue(spoken.contains("30"))
+    }
+
     @MainActor func testCalyListJedenAdresIDwaFragmenty() async throws {
         let book = try XCTUnwrap(Book.all.first { $0.code == "Jud" })
         let html = """
@@ -431,7 +497,7 @@ final class ReadingsTests: XCTestCase {
     @MainActor func testNiepelnaKsiegaIAnulowanie() async throws {
         let book = try XCTUnwrap(Book.all.first)
         let service = BibleService { _ in XCTFail("Nie należy pobierać."); return Data() }
-        for numbers in [[], [0], [0, 2], [0, 1, 1]] {
+        for numbers in [[], [0], [0, 2], [0, 1, 1], [1, 3], [1, 1], [2, 3], [-1, 0, 1]] {
             let loader = BookLoader(book: book, numbers: numbers, service: service)
             do { _ = try await loader.load(nil) { _ in }; XCTFail("Przyjęto wadliwą listę.") }
             catch { XCTAssertTrue(error is ReaderError) }
@@ -458,18 +524,86 @@ final class ReadingsTests: XCTestCase {
         XCTAssertEqual(value.excerpt(.init(number: 1, offset: Int.max)), "")
     }
 
+    @MainActor func testNumerRozdzialuPrzedPierwszymWersetem() async throws {
+        let book = try XCTUnwrap(Book.all.first { $0.code == "2-Sm" })
+        let numbers = Array(1...24)
+        let contents = numbers.filter { $0 != 16 }.map { "<a>\($0)</a>" }.joined()
+        let html = """
+        <div class="chapter-selector">\(contents)</div>
+        <p data-chapter="15"><span class="num">37</span> Zakończenie.</p>
+        <p data-chapter="15" class="initial"></p>
+        <p data-chapter="15" class="inicjal2znaki"><span class="num">16</span>
+        <span class="num">1</span> Początek drugiej części. <span class="num">2</span> Dalej.</p>
+        """
+        var requests: [String] = []
+        let service = BibleService { url in
+            requests.append(url.lastPathComponent)
+            return Data(html.utf8)
+        }
+        let chapters = try await service.chapters(book)
+        XCTAssertEqual(chapters, [0] + numbers)
+        let loader = BookLoader(book: book, numbers: chapters, service: service)
+        let first = try await loader.load(15) { _ in }
+        let second = try await loader.load(16) { _ in }
+        XCTAssertEqual(requests, ["1", "15"])
+        XCTAssertEqual(first.verses.map(\.number), [37])
+        XCTAssertFalse(first.text.contains("Początek"))
+        XCTAssertEqual(second.verses.map(\.number), [1, 2])
+        XCTAssertFalse(second.text.contains("Zakończenie"))
+        XCTAssertTrue(second.speechText(readVerseNumbers: false).contains("Początek drugiej części."))
+        let base = try XCTUnwrap(URL(string: "https://twojabiblia.pl/"))
+        let ref = try XCTUnwrap(SearchHit.Chapter(href: "/czytaj/2-Sm/15/", base: base))
+        let hit = SearchHit(title: "2 Sm", excerpt: "Początek drugiej części.", chapter: ref)
+        let candidates = try await service.chaptersForSearch(ref)
+        XCTAssertEqual(try hit.matchingChapter(in: candidates).text, second.text)
+        XCTAssertEqual(requests, ["1", "15", "15"])
+    }
+
+    func testLukaJeremiaszaINieznaneBraki() async throws {
+        let book = try XCTUnwrap(Book.all.first { $0.code == "Jer" })
+        let numbers = Array(0...52)
+        func service(skipping missing: Set<Int>) -> BibleService {
+            let list = numbers.filter { !missing.contains($0) }.map { "<a>\($0)</a>" }.joined()
+            return BibleService { _ in
+                Data("""
+                <div class="chapter-selector">\(list)</div>
+                <p data-chapter="42"><span class="num">22</span> Zakończenie.</p>
+                <p data-chapter="42" class="inicjal2znaki"><span class="num">43</span>
+                <span class="num">1</span> Nowy rozdział.</p>
+                """.utf8)
+            }
+        }
+        let source = service(skipping: [43])
+        let chapters = try await source.chapters(book)
+        XCTAssertEqual(chapters, numbers)
+        let reading = try await source.chapter(book, 43)
+        XCTAssertTrue(reading.text.contains("Nowy rozdział."))
+        XCTAssertTrue(reading.text.contains("/Jer/42/"))
+        XCTAssertEqual(reading.verses.map(\.number), [1])
+        for missing in [[10], [42, 43], [43, 46]] {
+            do {
+                _ = try await service(skipping: Set(missing)).chapters(book)
+                XCTFail("Nieznana luka nie może przejść jako kompletna księga.")
+            } catch { XCTAssertTrue(error is ReaderError) }
+        }
+    }
+
     func testOstatniRozdzialRodzaju() async throws {
         let book = try XCTUnwrap(Book.all.first)
         let html = """
         <p data-chapter="49">Przed granicą</p>
         <p data-chapter="49" class="inicjal2znaki"><span class="num">5</span><span class="num">0</span></p>
         <p data-chapter="49">Za granicą</p>
+        <p data-chapter="49" class="A4WSTEPtekst">26  Ostatni werset. Liczba 110.</p>
         """
         let service = BibleService { _ in Data(html.utf8) }
         let first = try await service.chapter(book, 49), second = try await service.chapter(book, 50)
         XCTAssertFalse(first.text.contains("Za granicą"))
         XCTAssertFalse(second.text.contains("Przed granicą"))
         XCTAssertTrue(second.text.contains("Za granicą"))
+        XCTAssertEqual(second.verses.map(\.number), [26])
+        XCTAssertTrue(second.speechText(readVerseNumbers: false).contains("Liczba 110."))
+        XCTAssertFalse(second.speechText(readVerseNumbers: false).contains("26"))
         let base = try XCTUnwrap(URL(string: "https://twojabiblia.pl/"))
         let ref = try XCTUnwrap(SearchHit.Chapter(href: "/czytaj/Rdz/49", base: base))
         let candidates = try await service.chaptersForSearch(ref)

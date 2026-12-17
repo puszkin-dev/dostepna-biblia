@@ -1,7 +1,10 @@
 """Sprawdzenia zgodności przenośnego katalogu i konfiguracji wydania."""
 
+import os
 import plistlib
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -71,3 +74,36 @@ def test_wylacznik_z_polem_obok_jednego_suwaka() -> None:
     toggle = code.index('addSwitch(countdown, label: "Odliczanie")')
     assert slider < field < toggle
     assert "let countdown = UISwitch()" in code
+
+
+def test_minuty_i_rozdzialy_na_ios() -> None:
+    """Ćwiczy kod iOS bez internetu, z wartościami granicznymi i uszkodzonymi danymi."""
+    destination = os.environ.get("BIBLIA_TEST_DESTINATION")
+    if sys.platform != "darwin" or not destination:
+        pytest.skip("Potrzebny Mac i BIBLIA_TEST_DESTINATION.")
+    cases = (
+        "SpeechTests/testWpisaneMinutyIRuchSuwaka",
+        "SpeechTests/testCzasWlasnyIAnulowanie",
+        "ReadingsTests/testListaOdJedynkiCalyTekstIPowrot",
+        "ReadingsTests/testNiepelnaKsiegaIAnulowanie",
+        "ReadingsTests/testNumerRozdzialuPrzedPierwszymWersetem",
+        "ReadingsTests/testLukaJeremiaszaINieznaneBraki",
+        "ReadingsTests/testOstatniRozdzialRodzaju",
+        "ReadingsTests/testOznaczeniaWersetowLamentacji",
+    )
+    run = subprocess.run(
+        [
+            "xcodebuild", "-project", "dostepna biblia.xcodeproj",
+            "-scheme", "dostepna biblia", "-destination", destination,
+            "-derivedDataPath", "build/Derived",
+            "-disableAutomaticPackageResolution",
+            "-parallel-testing-enabled", "NO",
+            *(f"-only-testing:dostepna biblia - testy/{case}" for case in cases),
+            "test",
+        ],
+        cwd=ROOT / "ios", capture_output=True, check=False, text=True, timeout=600,
+    )
+    output = run.stdout + run.stderr
+    assert run.returncode == 0, output[-6000:]
+    for case in cases:
+        assert case.split("/")[1] + "]' passed" in output, output[-6000:]
