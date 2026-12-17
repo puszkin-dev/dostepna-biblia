@@ -13,6 +13,12 @@ struct Reading: Equatable, Codable {
     var verses: [Verse] = []
 
     var textWithoutVerseNumbers: String?
+    var origin: Origin?
+
+    enum Origin: Equatable, Codable {
+        case bible(code: String, chapters: [Int], selected: Int?)
+        case liturgy(ReadingDate, Part)
+    }
 
     func speechText(readVerseNumbers: Bool) -> String {
         readVerseNumbers ? text : (textWithoutVerseNumbers ?? text)
@@ -21,6 +27,12 @@ struct Reading: Equatable, Codable {
     struct Verse: Equatable, Codable {
         let number: Int
         let offset: Int
+        var chapter: Int?
+
+        var label: String {
+            if let chapter { return "Rozdział \(chapter), werset \(number)" }
+            return "Werset \(number)"
+        }
     }
 
     func writeTXT(in directory: URL) throws -> URL {
@@ -31,7 +43,72 @@ struct Reading: Equatable, Codable {
     }
 }
 
-struct ReadingDate: Equatable {
+/// Przechowuje w pamięci tylko bieżącą księgę. Po błędzie można dokończyć
+/// pobieranie bez ponownego odpytywania źródła o gotowe rozdziały.
+@MainActor
+final class BookLoader {
+    let book: Book
+    let numbers: [Int]
+    private let service: BibleService
+    private var ready: [Int: Reading] = [:]
+    private var lastPage: (url: URL, data: Data)?
+
+    init(book: Book, numbers: [Int], service: BibleService) {
+        self.book = book
+        self.numbers = numbers
+        self.service = service
+    }
+
+    private func chapter(_ number: Int) async throws -> Reading {
+        if let value = ready[number] { return value }
+        let url = try service.chapterURL(book, number)
+        // Wstęp i treść krótkiego listu lub Rdz 49 i 50 bywają pod jednym adresem.
+        let data: Data
+        if let lastPage, lastPage.url == url { data = lastPage.data }
+        else { data = try await service.fetch(url) }
+        try Task.checkCancellation()
+        var value = try await BibleService { _ in data }.chapter(book, number)
+        try Task.checkCancellation()
+        lastPage = (url, data)
+        value.origin = .bible(code: book.code, chapters: numbers, selected: number)
+        ready[number] = value
+        return value
+    }
+
+    func load(_ selected: Int?, progress: (String) -> Void) async throws -> Reading {
+        guard !numbers.isEmpty, numbers.elementsEqual(numbers.indices), numbers.count > 1 else {
+            throw ReaderError("Brak pełnej listy rozdziałów.")
+        }
+        if let selected {
+            guard numbers.contains(selected) else { throw ReaderError("Brak wybranego rozdziału.") }
+            return try await chapter(selected)
+        }
+        var text = [String](), unnumbered = [String]()
+        var verses = [Reading.Verse]()
+        var offset = 0
+        for number in numbers {
+            try Task.checkCancellation()
+            let label = number == 0 ? "wstęp" : "rozdział \(number) z \(numbers.count - 1)"
+            progress("Pobieranie całej księgi: \(label)…")
+            let part: Reading
+            do { part = try await chapter(number) }
+            catch {
+                try Task.checkCancellation()
+                let detail = (error as? ReaderError)?.message ?? "Sprawdź połączenie z internetem."
+                throw ReaderError("Nie udało się pobrać całej księgi (\(label)). \(detail) Ponów tę samą czynność, aby dokończyć pobieranie.")
+            }
+            verses += part.verses.map { Reading.Verse(number: $0.number, offset: offset + $0.offset, chapter: number) }
+            text.append(part.text)
+            unnumbered.append(part.speechText(readVerseNumbers: false))
+            offset += part.text.utf16.count + 2
+        }
+        return Reading(name: book.name + " — całość", text: text.joined(separator: "\n\n"), verses: verses,
+                       textWithoutVerseNumbers: unnumbered.joined(separator: "\n\n"),
+                       origin: .bible(code: book.code, chapters: numbers, selected: nil))
+    }
+}
+
+struct ReadingDate: Equatable, Codable {
     static let months = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec",
                          "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień"]
     static var calendar: Calendar {
@@ -79,7 +156,7 @@ struct ReadingDate: Equatable {
     }
 }
 
-enum Part: String, CaseIterable {
+enum Part: String, CaseIterable, Codable {
     case all = "Cała liturgia", first = "Pierwsze czytanie", second = "Drugie czytanie"
     case psalm = "Psalm", acclamation = "Aklamacja", gospel = "Ewangelia"
 }
@@ -153,6 +230,11 @@ struct BibleService {
                     try await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
                     continue
                 }
+                if let value = http.value(forHTTPHeaderField: "Retry-After"), let seconds = Int(value), seconds > 5 {
+                    let retry = Date().addingTimeInterval(TimeInterval(min(seconds, 86_400)))
+                    let time = retry.formatted(.dateTime.locale(Locale(identifier: "pl_PL")).hour().minute().second())
+                    throw ReaderError("Serwis \(host) ogranicza liczbę pobrań. Spróbuj ponownie po \(time).")
+                }
                 throw ReaderError("Serwis \(host) chwilowo ogranicza liczbę pobrań. Spróbuj ponownie za chwilę.")
             }
             throw ReaderError("Serwis \(host) zwrócił błąd \(http.statusCode). Spróbuj ponownie.")
@@ -216,7 +298,7 @@ struct BibleService {
         } else if !date.isHolySaturday {
             throw ReaderError("TwojaBiblia.pl nie udostępnia czytań dla tej daty.")
         }
-        return Reading(name: name, text: paragraphs.joined(separator: "\n\n"))
+        return Reading(name: name, text: paragraphs.joined(separator: "\n\n"), origin: .liturgy(date, part))
     }
 
     private func publishedLiturgy(_ date: ReadingDate) async throws -> String? {
@@ -354,7 +436,9 @@ struct BibleService {
     func chapters(_ book: Book) async throws -> [Int] {
         let page = try await document(address("/czytaj/\(book.code)/1/"))
         var numbers = try page.select(".chapter-selector a").compactMap { try Int($0.text()) }
-        guard !numbers.isEmpty else { throw ReaderError("Nie udało się odczytać listy rozdziałów.") }
+        guard !numbers.isEmpty, numbers.elementsEqual(numbers.indices) else {
+            throw ReaderError("Nie udało się odczytać pełnej listy rozdziałów.")
+        }
         if numbers == [0] { numbers.append(1) }
         if book.code == "Rdz", numbers.last == 49 { numbers.append(50) }
         return numbers
@@ -387,12 +471,19 @@ struct BibleService {
 
     private static let noChapter = "TwojaBiblia.pl nie udostępnia tekstu tego rozdziału."
 
+    func chapterURL(_ book: Book, _ number: Int) throws -> URL {
+        let shared = number == 0 && ["2-J", "3-J"].contains(book.code)
+        let code = shared ? "1-J" : book.code
+        let index = Self.singleChapterBooks.contains(code) ? 0 : (code == "Rdz" && number == 50 ? 49 : number)
+        return try address("/czytaj/\(code)/\(index)/")
+    }
+
     func chapter(_ book: Book, _ number: Int) async throws -> Reading {
+        let url = try chapterURL(book, number)
         let shared = number == 0 && ["2-J", "3-J"].contains(book.code)
         let code = shared ? "1-J" : book.code
         let combined = Self.singleChapterBooks.contains(code)
-        let index = combined ? 0 : (code == "Rdz" && number == 50 ? 49 : number)
-        let url = try address("/czytaj/\(code)/\(index)/")
+        let index = url.lastPathComponent
         let page = try await document(url)
         try page.select(".footnote-trigger").remove()
         var paragraphs: [String] = []
@@ -406,7 +497,7 @@ struct BibleService {
                 continue
             }
             if combined && number > 0 && titles < start { continue }
-            if code == "Rdz", index == 49 {
+            if code == "Rdz", index == "49" {
                 if node.hasClass("inicjal2znaki"), try node.select("span.num").map({ try $0.text() }) == ["5", "0"] {
                     lastChapter = true
                     continue

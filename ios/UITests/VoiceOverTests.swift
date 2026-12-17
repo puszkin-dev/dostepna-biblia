@@ -4,6 +4,63 @@ import XCTest
 @available(iOS 27.0, *)
 @MainActor
 final class VoiceOverTests: XCTestCase {
+    func testCalyListIFokusKsiazki() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(pl)", "-AppleLocale", "pl_PL", "-silnikEleven", "NO"]
+        let voice = XCUIDevice.shared.voiceOverService
+        let original = voice.isEnabled
+        defer {
+            if original && !voice.isEnabled { try? voice.enable() }
+            if !original && voice.isEnabled { try? voice.disable() }
+        }
+        if original { try voice.disable() }
+        app.launch()
+        app.tabBars.buttons["Czytaj Biblię"].tap()
+        let book = app.sliders["Wybierz księgę"]
+        let chapter = app.sliders["Wybierz rozdział"]
+        book.adjust(toNormalizedSliderPosition: 1)
+        try voice.enable()
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        book.coordinate(withNormalizedOffset: center).tap()
+        var spoken = try voice.currentSpeech().utterance
+        // Fizyczny koniec ścieżki suwaka może wypaść o jedną pozycję wcześniej.
+        if spoken.contains("List Judy") {
+            app.swipeUp()
+            spoken = try voice.currentSpeech().utterance
+        }
+        XCTAssertTrue(spoken.contains("Apokalipsa"), spoken)
+        app.swipeDown()
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'Całość' AND enabled == true"), object: chapter)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 25), .completed, app.debugDescription)
+        let choice = try voice.currentSpeech().utterance
+        XCTAssertTrue(choice.contains("List Judy"), choice)
+        app.coordinate(withNormalizedOffset: center).doubleTap()
+        let selection = try voice.currentSpeech().utterance
+        XCTAssertTrue(selection.contains("Całość") && selection.contains("regulacja"), selection)
+        app.swipeUp()
+        let intro = try voice.currentSpeech().utterance
+        XCTAssertTrue(intro.contains("Wstęp"), intro)
+        app.swipeUp()
+        XCTAssertEqual(chapter.value as? String, "1")
+        app.swipeDown()
+        app.swipeDown()
+        XCTAssertEqual(chapter.value as? String, "Całość")
+        print("Wybór: \(choice); \(selection); \(intro)")
+        try voice.disable()
+        app.buttons["Czytaj"].tap()
+        let text = app.textViews["tekstWyniku"]
+        XCTAssertTrue(text.waitForExistence(timeout: 30), app.debugDescription)
+        let value = try XCTUnwrap(text.value as? String)
+        XCTAssertTrue(value.contains("List Judy — wstęp"))
+        XCTAssertTrue(value.contains("List Judy — rozdział 1"))
+        XCTAssertTrue(app.buttons["Czytaj na głos"].exists)
+        app.buttons["Przejdź do wersetu"].tap()
+        XCTAssertTrue(app.staticTexts["Rozdział 1, werset 1"].waitForExistence(timeout: 5))
+        app.tables.cells.firstMatch.tap()
+        XCTAssertTrue(text.exists)
+    }
+
     func testPrawdziwePrzypomnienieOtwieraDzisiejszaLiturgie() throws {
         try sprawdzPrzypomnienie(zamknijAplikacje: true)
     }
@@ -591,6 +648,7 @@ final class VoiceOverTests: XCTestCase {
             let listen = app.buttons["Posłuchaj"]
             let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: listen)
             XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 25), .completed)
+            if tab == "Czytaj Biblię" { app.sliders["Wybierz rozdział"].adjust(toNormalizedSliderPosition: 1) }
             let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             image.name = "Posłuchaj — " + tab
             image.lifetime = .keepAlways

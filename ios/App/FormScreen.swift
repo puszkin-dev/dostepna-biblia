@@ -12,7 +12,9 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
     private let activity = UIActivityIndicatorView(style: .medium)
     private var controls: [UIControl] = []
     private var listeningRequest = UUID()
-    private var busy = false
+    private var operationTask: Task<Void, Never>?
+    var busy: Bool { operationTask != nil }
+    func cancelOperation() { operationTask?.cancel() }
     private var temporaryDirectory: URL?
     private(set) var reading: Reading?
 
@@ -163,13 +165,13 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
 
     func perform(_ message: String, retry: (() -> Void)? = nil, operation: @escaping () async throws -> Void) {
         guard !busy else { return }
-        busy = true
         activity.startAnimating()
         controls.forEach { $0.isEnabled = false }
         status.text = message
         if visible { UIAccessibility.post(notification: .announcement, argument: message) }
-        Task {
+        operationTask = Task {
             do { try await operation() }
+            catch is CancellationError { status.text = "Anulowano pobieranie." }
             catch {
                 let message = (error as? ReaderError)?.message ?? "Nie udało się pobrać tekstu. Sprawdź połączenie z internetem i spróbuj ponownie."
                 status.text = message
@@ -182,7 +184,7 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
                     present(alert, animated: true)
                 }
             }
-            busy = false
+            operationTask = nil
             activity.stopAnimating()
             controls.forEach { $0.isEnabled = true }
             refresh()
@@ -200,14 +202,16 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
         status.text = nil
     }
 
-    func loadReading(_ action: ReadingAction, message: String, fetch: @escaping () async throws -> Reading) {
-        if action != .read, let reading {
+    func loadReading(_ action: ReadingAction, message: String, reuse: Bool = false,
+                     fetch: @escaping () async throws -> Reading) {
+        if action != .read || reuse, let reading {
             display(reading, action: action)
             return
         }
         let request = listeningRequest
         perform(message) { [self] in
             let value = try await fetch()
+            try Task.checkCancellation()
             // Spóźniona odpowiedź nie może włączyć mowy po zmianie karty lub wyboru.
             guard action == .save || request == listeningRequest else { return }
             display(value, action: action)
@@ -461,7 +465,7 @@ final class TextScreen: UIViewController {
             textView.selectedRange = NSRange(location: destination.offset, length: 0)
             textView.scrollRangeToVisible(textView.selectedRange)
             UIAccessibility.post(notification: .screenChanged, argument: textView)
-            UIAccessibility.post(notification: .announcement, argument: "Werset \(destination.number). " + reading.excerpt(destination))
+            UIAccessibility.post(notification: .announcement, argument: destination.label + ". " + reading.excerpt(destination))
         } else if firstOpen {
             firstOpen = false
             textView.scrollRangeToVisible(NSRange(location: 0, length: 0))

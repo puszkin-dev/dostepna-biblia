@@ -35,7 +35,7 @@ final class VerseList: UITableViewController {
         let cell = tableView.dequeueReusableCell(withIdentifier: "werset", for: indexPath)
         let verse = reading.verses[indexPath.row]
         var content = cell.defaultContentConfiguration()
-        content.text = "Werset \(verse.number)"
+        content.text = verse.label
         content.textProperties.font = .preferredFont(forTextStyle: .headline)
         content.textProperties.numberOfLines = 0
         content.secondaryText = reading.excerpt(verse)

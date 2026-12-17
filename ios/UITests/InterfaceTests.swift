@@ -14,7 +14,7 @@ final class InterfaceTests: XCTestCase {
         }
         #endif
         app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(pl)", "-AppleLocale", "pl_PL"]
+        app.launchArguments = ["-AppleLanguages", "(pl)", "-AppleLocale", "pl_PL", "-silnikEleven", "NO"]
         app.launch()
     }
 
@@ -265,9 +265,13 @@ final class InterfaceTests: XCTestCase {
         let read = app.buttons["Czytaj"]
         expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: read)
         waitForExpectations(timeout: 35)
+        let chapters = app.sliders["Wybierz rozdział"]
+        XCTAssertEqual(chapters.value as? String, "Całość")
+        chapters.adjust(toNormalizedSliderPosition: 1)
+        XCTAssertEqual(chapters.value as? String, "50")
         read.tap()
         let field = try result()
-        XCTAssertTrue((field.value as? String ?? "").contains("Księga Rodzaju"))
+        XCTAssertTrue((field.value as? String ?? "").contains("Księga Rodzaju — rozdział 50"))
         checkPlayback()
     }
 

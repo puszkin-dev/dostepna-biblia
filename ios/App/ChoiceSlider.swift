@@ -50,6 +50,23 @@ class ChoiceSlider: UISlider {
     }
 }
 
+/// Zmiana pozycji nie przenosi fokusu. Dopiero aktywacja prosi o rozdziały.
+final class BookSlider: ChoiceSlider {
+    var openChapters: (() -> Void)?
+
+    override func accessibilityActivate() -> Bool {
+        guard isEnabled, let openChapters else { return false }
+        openChapters()
+        return true
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        [UIKeyCommand(input: "\r", modifierFlags: [], action: #selector(enter))]
+    }
+
+    @objc private func enter() { _ = accessibilityActivate() }
+}
+
 /// Jedno stałe miejsce fokusu: lista głosów albo informacja o jedynym głosie.
 final class VoiceChoiceSlider: ChoiceSlider {
     private let onlyLabel = UILabel()

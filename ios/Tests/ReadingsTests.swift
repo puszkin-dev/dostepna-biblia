@@ -314,6 +314,73 @@ final class ReadingsTests: XCTestCase {
         XCTAssertFalse(body.text.contains("szum"))
     }
 
+    @MainActor func testCalyListJedenAdresIDwaFragmenty() async throws {
+        let book = try XCTUnwrap(Book.all.first { $0.code == "Jud" })
+        let html = """
+        <p data-chapter="0" class="A5-KSIEGATYTUL">List</p><p data-chapter="0">Wstęp do listu.</p>
+        <p data-chapter="0" class="A5-KSIEGATYTUL">List</p><p data-chapter="0"><span class="num">1</span> Tekst.</p>
+        """
+        var calls = 0
+        let service = BibleService { url in
+            calls += 1
+            XCTAssertEqual(url.lastPathComponent, "0")
+            return Data(html.utf8)
+        }
+        let loader = BookLoader(book: book, numbers: [0, 1], service: service)
+        let result = try await loader.load(nil) { _ in }
+        XCTAssertEqual(result.name, "List Judy — całość")
+        XCTAssertTrue(result.text.contains("Wstęp do listu."))
+        XCTAssertTrue(result.text.contains("Tekst."))
+        XCTAssertEqual(result.verses.first?.chapter, 1)
+        let intro = try await loader.load(0) { _ in }
+        XCTAssertFalse(intro.text.contains("Tekst."))
+        XCTAssertEqual(calls, 1)
+    }
+
+    @MainActor func testKsiegaPonowienieWersetyIZapis() async throws {
+        var requests: [String] = []
+        let service = BibleService { url in
+            let id = url.lastPathComponent
+            requests.append(id)
+            if requests == ["0", "1", "2"] { throw URLError(.notConnectedToInternet) }
+            return Data("<p data-chapter='\(id)'><span class='num'>1</span> Łódź 40 dni \(id).</p>".utf8)
+        }
+        let book = try XCTUnwrap(Book.all.first)
+        let loader = BookLoader(book: book, numbers: [0, 1, 2], service: service)
+        do {
+            _ = try await loader.load(nil) { _ in }
+            XCTFail("Nie wolno oddać części księgi jako całości.")
+        } catch let error as ReaderError { XCTAssertTrue(error.message.contains("rozdział 2 z 2")) }
+        var messages = [String]()
+        let result = try await loader.load(nil) { messages.append($0) }
+        XCTAssertEqual(messages.count, 3)
+        XCTAssertEqual(requests, ["0", "1", "2", "2"])
+        XCTAssertEqual(result.verses.map(\.label), ["Rozdział 1, werset 1", "Rozdział 2, werset 1"])
+        let second = try XCTUnwrap(result.verses.last)
+        XCTAssertEqual(result.excerpt(second), "Łódź 40 dni 2.")
+        XCTAssertTrue(result.speechText(readVerseNumbers: false).contains("Łódź 40 dni 2."))
+        XCTAssertFalse(result.speechText(readVerseNumbers: false).contains("1 Łódź 40 dni 2."))
+        let file = try result.writeTXT(in: FileManager.default.temporaryDirectory)
+        defer { try? FileManager.default.removeItem(at: file) }
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), result.text)
+        XCTAssertEqual(result.text.components(separatedBy: BibleService.source).count, 4)
+    }
+
+    @MainActor func testNiepelnaKsiegaIAnulowanie() async throws {
+        let book = try XCTUnwrap(Book.all.first)
+        let service = BibleService { _ in XCTFail("Nie należy pobierać."); return Data() }
+        for numbers in [[], [0], [0, 2], [0, 1, 1]] {
+            let loader = BookLoader(book: book, numbers: numbers, service: service)
+            do { _ = try await loader.load(nil) { _ in }; XCTFail("Przyjęto wadliwą listę.") }
+            catch { XCTAssertTrue(error is ReaderError) }
+        }
+        let loader = BookLoader(book: book, numbers: [0, 1], service: service)
+        let task = Task { try await loader.load(nil) { _ in } }
+        task.cancel()
+        do { _ = try await task.value; XCTFail("Zignorowano anulowanie.") }
+        catch { XCTAssertTrue(error is CancellationError) }
+    }
+
     func testOstatniRozdzialRodzaju() async throws {
         let book = try XCTUnwrap(Book.all.first)
         let html = """

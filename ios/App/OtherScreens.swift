@@ -9,9 +9,12 @@ final class BibleScreen: FormScreen {
     private var selectedChapter = 0
     private var cache: [Book: [Int]] = [:]
     private let scopeSlider = ChoiceSlider("Co chcesz czytać")
-    private let bookSlider = ChoiceSlider("Wybierz księgę")
+    private let bookSlider = BookSlider("Wybierz księgę")
     private let chapterSlider = ChoiceSlider("Wybierz rozdział")
     private var chapterTask: Task<Void, Never>?
+    private var loader: BookLoader?
+    private var focusRequested = false
+    private var cancel = UIButton()
     private var read = UIButton(), listen = UIButton(), save = UIButton(), retry = UIButton()
 
     override func configure() {
@@ -26,11 +29,19 @@ final class BibleScreen: FormScreen {
             self?.selectedBook = i
             self?.loadChapters()
         }
+        bookSlider.accessibilityHint = "Stuknij dwukrotnie, aby przejść do wyboru rozdziału."
+        bookSlider.openChapters = { [weak self] in
+            guard let self else { return }
+            if chapters.isEmpty && chapterTask == nil { loadChapters() }
+            focusRequested = true
+            focusChapterIfReady()
+        }
         addChoice(chapterSlider) { [weak self] i in
             self?.selectedChapter = i
             self?.clearResult()
             self?.refresh()
         }
+        cancel = button("Anuluj pobieranie") { [weak self] in self?.cancelOperation() }
         read = button("Czytaj") { [weak self] in self?.load(.read) }
         listen = button("Posłuchaj") { [weak self] in self?.load(.listen) }
         save = button("Zapisz do pliku tekstowego") { [weak self] in self?.load(.save) }
@@ -44,15 +55,37 @@ final class BibleScreen: FormScreen {
     override func refresh() {
         scopeSlider.show(scopes, index: scope)
         bookSlider.show(books.map(\.name), index: selectedBook)
-        chapterSlider.show(chapters.map { $0 == 0 ? "0 — Wstęp" : String($0) }, index: selectedChapter)
+        let names = chapters.map { $0 == 0 ? "0 — Wstęp" : String($0) }
+        chapterSlider.show(chapters.isEmpty ? [] : ["Całość"] + names, index: selectedChapter)
+        cancel.isHidden = !busy
         listen.isEnabled = !chapters.isEmpty
         read.isEnabled = !chapters.isEmpty
         save.isEnabled = !chapters.isEmpty
         retry.isHidden = !chapters.isEmpty || chapterTask != nil
     }
 
+    private func focusChapterIfReady() {
+        guard focusRequested, chapterTask == nil else { return }
+        focusRequested = false
+        guard visible, chapterSlider.isEnabled else { return }
+        if UIAccessibility.isVoiceOverRunning {
+            guard bookSlider.accessibilityElementIsFocused() else { return }
+            UIAccessibility.post(notification: .layoutChanged, argument: chapterSlider)
+        } else if bookSlider.isFocused {
+            UIFocusSystem.focusSystem(for: self)?.requestFocusUpdate(to: chapterSlider)
+        }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        focusRequested = false
+        if !cancel.isHidden { cancelOperation() }
+    }
+
     private func loadChapters() {
         let book = books[selectedBook]
+        focusRequested = false
+        loader = nil
         chapterTask?.cancel()
         chapterTask = nil
         clearResult()
@@ -77,14 +110,22 @@ final class BibleScreen: FormScreen {
             }
             chapterTask = nil
             refresh()
+            focusChapterIfReady()
         }
         retry.isHidden = true
     }
     private func load(_ action: ReadingAction) {
-        guard chapters.indices.contains(selectedChapter) else { return }
-        let book = books[selectedBook], chapter = chapters[selectedChapter]
-        loadReading(action, message: "Pobieranie rozdziału…") { [self] in
-            try await service.chapter(book, chapter)
+        guard !busy, !chapters.isEmpty, (0...chapters.count).contains(selectedChapter) else { return }
+        let chapter = selectedChapter == 0 ? nil : chapters[selectedChapter - 1]
+        let source = loader ?? BookLoader(book: books[selectedBook], numbers: chapters, service: service)
+        loader = source
+        let message = chapter == nil ? "Pobieranie całej księgi…" : "Pobieranie rozdziału…"
+        loadReading(action, message: message, reuse: true) { [self] in
+            if chapter == nil {
+                cancel.isHidden = false
+                cancel.isEnabled = true
+            }
+            return try await source.load(chapter) { status.text = $0 }
         }
     }
 }

@@ -50,6 +50,8 @@ def test_kontrolki_wyboru_bez_menu() -> None:
     code = "\n".join(path.read_text("utf-8") for path in files)
     assert "UIMenu(" not in code
     assert "showsMenuAsPrimaryAction" not in code
-    for label in ("Część liturgii", "Co chcesz czytać", "Wybierz księgę",
+    assert 'class BookSlider: ChoiceSlider' in code
+    assert 'BookSlider("Wybierz księgę")' in code
+    for label in ("Część liturgii", "Co chcesz czytać",
                   "Wybierz rozdział", "Kategoria cytatu"):
         assert f'ChoiceSlider("{label}")' in code
