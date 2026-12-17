@@ -22,7 +22,9 @@ Gdy źródło podaje numery wersetów, w czytniku działa przycisk „Przejdź d
 
 **Czytaj na głos.** Otwórz tekst, a następnie wybierz „Czytaj na głos” nad treścią. Ten sam przycisk pozwala wstrzymać mowę i wznowić ją od miejsca zatrzymania. Obok niego pojawiają się „Czytaj od początku” i „Zatrzymaj czytanie”. Liturgia, psalm, księga, rozdział, wstęp, cytat i rozdział otwarty z wyszukiwarki korzystają z tego samego czytnika. Przy głosach systemowych tekst jest pobierany z internetu, ale mowa powstaje na iPhonie. VoiceOver nie musi być włączony. Zmiana karty lub zamknięcie tekstu kończy odczyt; samo przejście na ekran początkowy nie zamyka czytnika. Po przerwaniu przez system lub odłączeniu aktywnych słuchawek aplikacja nie wznawia mowy samoczynnie na głośniku.
 
-**Wyłącznik czasowy.** W Liturgii i na karcie Czytaj Biblię znajdziesz go pod „Posłuchaj”. W otwartym tekście służy do tego przycisk z zegarem obok sterowania lektorem. Na regulacji „Wstrzymaj odtwarzanie po” wybierz 15, 30 lub 45 minut, godzinę, półtorej albo dwie godziny. Po wybraniu „Inna liczba minut” możesz ustawić czas co minutę drugim suwakiem lub wpisać dodatnią liczbę całkowitą w polu poniżej.
+**Wyłącznik czasowy.** W Liturgii i na karcie Czytaj Biblię znajdziesz go pod „Posłuchaj”. W otwartym tekście służy do tego przycisk z zegarem obok sterowania lektorem. Na regulacji „Wstrzymaj odtwarzanie po” wybierz od 5 do 120 minut co 5 minut.
+
+Chcesz inny czas? Z suwaka przesuń palcem raz w prawo do pola „Wpisz własną liczbę minut”. Stuknij dwukrotnie i wpisz samą liczbę, np. 1 to jedna minuta, 7 to siedem minut. Wpisany czas ma pierwszeństwo. Zmiana suwaka usuwa wpis. Jeśli zostawisz pole puste, obowiązuje czas z suwaka.
 
 Włącz przełącznik „Odliczanie” i wybierz „Zamknij”. Nazwa przycisku wyłącznika poda godzinę zakończenia. Chcesz zmienić czas? Wybierz nową wartość i naciśnij „Ustaw od nowa”. Samo zamknięcie nie zatwierdza zmiany czasu. Wyłączenie przełącznika natychmiast kasuje odliczanie.
 

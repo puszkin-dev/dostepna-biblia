@@ -19,25 +19,27 @@ final class VoiceOverTests: XCTestCase {
         app.launch()
         app.buttons["wylacznik"].tap()
         let duration = app.sliders["Wstrzymaj odtwarzanie po"]
-        duration.adjust(toNormalizedSliderPosition: 1)
         try vo.enable()
         duration.coordinate(withNormalizedOffset: center).tap()
         let selected = try vo.currentSpeech().utterance
-        XCTAssertTrue(selected.contains("Inna liczba minut") && selected.contains("regulacja"), selected)
-        let custom = try vo.moveForward().utterance
-        XCTAssertTrue(custom.contains("Własna liczba minut") && custom.contains("20") && custom.contains("regulacja"), custom)
+        XCTAssertTrue(selected.contains("5 minut") && selected.contains("regulacja"), selected)
+        app.swipeDown()
+        XCTAssertEqual(duration.value as? String, "5 minut")
+        app.swipeUp()
+        let ten = try vo.currentSpeech().utterance
+        XCTAssertTrue(ten.contains("10 minut"), ten)
         app.swipeUp()
         let next = try vo.currentSpeech().utterance
-        XCTAssertTrue(next.contains("21"), next)
+        XCTAssertTrue(next.contains("15 minut"), next)
         let field = try vo.moveForward().utterance
-        XCTAssertTrue(field.contains("21"), field)
+        XCTAssertTrue(field.contains("Wpisz własną liczbę minut") && field.localizedCaseInsensitiveContains("pole tekstowe"), field)
         let off = try vo.moveForward().utterance
         XCTAssertTrue(off.contains("Odliczanie") && off.localizedCaseInsensitiveContains("przełącznik")
                       && off.localizedCaseInsensitiveContains("wyłączone"), off)
         app.coordinate(withNormalizedOffset: center).doubleTap()
         let on = try vo.currentSpeech().utterance
         XCTAssertEqual(app.switches["Odliczanie"].value as? String, "1")
-        print("Wyłącznik VO: \(selected); \(custom); \(next); \(field); \(off); \(on)")
+        print("Wyłącznik VO: \(selected); \(ten); \(next); \(field); \(off); \(on)")
         XCTAssertTrue(on.localizedCaseInsensitiveContains("włączone"), on)
         try vo.disable()
         app.buttons["Zamknij"].tap()

@@ -1,11 +1,12 @@
 import AVFoundation
+import UIKit
 import XCTest
 @testable import DostepnaBiblia
 
 @MainActor
 final class SpeechTests: XCTestCase {
     func testCzasWlasnyIAnulowanie() throws {
-        XCTAssertEqual(SleepTimer.presets, [15, 30, 45, 60, 90, 120])
+        XCTAssertEqual(SleepTimer.presets, (1...24).map { $0 * 5 })
         XCTAssertEqual(try SleepTimer.parse(" 20 "), 20)
         XCTAssertEqual(try SleepTimer.parse("1"), 1)
         XCTAssertEqual(try SleepTimer.parse("2147483647"), Int(Int32.max))
@@ -22,6 +23,65 @@ final class SpeechTests: XCTestCase {
         timer.expireIfNeeded(now: .now.advanced(by: .seconds(5401)))
         XCTAssertEqual(timer.expirations, 0)
         XCTAssertNil(timer.minutes)
+    }
+
+    func testWpisaneMinutyIRuchSuwaka() throws {
+        let timer = SleepTimer.shared
+        try XCTSkipIf(timer.minutes != nil, "Odliczanie jest już włączone.")
+        defer { timer.set(nil) }
+        let sheet = SleepTimerScreen()
+        sheet.loadViewIfNeeded()
+        let controls = sheet.choices.arrangedSubviews
+        let slider = try XCTUnwrap(controls.compactMap { $0 as? UISlider }.first)
+        let field = try XCTUnwrap(controls.compactMap { $0 as? UITextField }.first)
+        let toggle = try XCTUnwrap(controls.flatMap(\.subviews).compactMap { $0 as? UISwitch }.first)
+        XCTAssertFalse(field.isHidden)
+        XCTAssertEqual(slider.accessibilityValue, "5 minut")
+        slider.accessibilityDecrement()
+        for minutes in SleepTimer.presets {
+            XCTAssertEqual(slider.accessibilityValue, "\(minutes) minut")
+            slider.accessibilityIncrement()
+        }
+        XCTAssertEqual(slider.accessibilityValue, "120 minut")
+        func enter(_ text: String) {
+            field.text = text
+            field.sendActions(for: .editingChanged)
+        }
+        func enable() {
+            toggle.isOn = true
+            toggle.sendActions(for: .valueChanged)
+        }
+        enter("0")
+        enable()
+        XCTAssertNil(timer.minutes)
+        XCTAssertFalse(toggle.isOn)
+        for (text, expected) in [("1", "1 minuta"), ("2", "2 minuty"), ("14", "14 minut"), ("124", "124 minuty")] {
+            enter(text)
+            XCTAssertEqual(slider.accessibilityValue, "Wpisano: \(expected)")
+        }
+        slider.accessibilityDecrement()
+        XCTAssertEqual(slider.accessibilityValue, "120 minut")
+        enter("7")
+        slider.accessibilityIncrement()
+        XCTAssertEqual(slider.accessibilityValue, "10 minut")
+        XCTAssertTrue(field.text?.isEmpty == true)
+        enter("7")
+        slider.accessibilityDecrement()
+        XCTAssertEqual(slider.accessibilityValue, "5 minut")
+        enter("1")
+        slider.accessibilityIncrement()
+        XCTAssertEqual(slider.accessibilityValue, "5 minut")
+        enter("1")
+        enable()
+        XCTAssertEqual(timer.minutes, 1)
+        enter("99999999999")
+        let reset = try XCTUnwrap(sheet.fields.arrangedSubviews.compactMap { $0 as? UIButton }.first)
+        reset.sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(timer.minutes, 1)
+        XCTAssertTrue(toggle.isOn)
+        enter("7")
+        reset.sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(timer.minutes, 7)
     }
 
     func testPauzaCzasowaIZapamietanieSlowa() async throws {

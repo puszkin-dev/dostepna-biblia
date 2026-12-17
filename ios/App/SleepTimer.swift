@@ -5,7 +5,7 @@ import UIKit
 final class SleepTimer {
     static let shared = SleepTimer()
     static let changed = Notification.Name("ZmianaWyłącznika")
-    static let presets = [15, 30, 45, 60, 90, 120]
+    static let presets = Array(stride(from: 5, through: 120, by: 5))
     private var task: Task<Void, Never>?
     private var deadline: ContinuousClock.Instant?
     private(set) var minutes: Int?
@@ -60,32 +60,45 @@ final class SleepTimer {
     }
 }
 
-/// Dotyk obejmuje dwie godziny lub więcej po wpisaniu własnej wartości.
-/// VoiceOver zmienia czas dokładnie o minutę niezależnie od szerokości ekranu.
-private final class MinuteSlider: UISlider {
-    var minutes = 20 {
-        didSet {
-            maximumValue = Float(max(120, minutes))
-            value = Float(minutes)
-            accessibilityValue = "\(minutes) min"
+/// Pole pozwala na dowolną dodatnią liczbę minut. Gest wraca do najbliższego
+/// gotowego czasu w wybranym kierunku, np. z 7 na 5 lub 10, a z 1 na 5.
+private final class MinuteSlider: ChoiceSlider {
+    private let names = SleepTimer.presets.map { "\($0) minut" }
+    private var typedMinutes: Int?
+
+    func display(_ minutes: Int) {
+        let index = SleepTimer.presets.lastIndex { $0 <= minutes } ?? 0
+        show(names, index: index)
+        if SleepTimer.presets[index] == minutes {
+            typedMinutes = nil
+        } else {
+            typedMinutes = minutes
+            let unit = minutes == 1 ? "minuta" :
+                ((2...4).contains(minutes % 10) && !(12...14).contains(minutes % 100) ? "minuty" : "minut")
+            caption.text = "Wpisano: \(minutes) \(unit)"
         }
     }
 
-    override func accessibilityIncrement() { adjust(1) }
-    override func accessibilityDecrement() { adjust(-1) }
+    override var accessibilityValue: String? {
+        get { typedMinutes == nil ? super.accessibilityValue : caption.text }
+        set { super.accessibilityValue = newValue }
+    }
 
-    private func adjust(_ step: Int) {
-        minutes = min(Int(Int32.max), max(1, minutes + step))
-        sendActions(for: .primaryActionTriggered)
+    override func accessibilityIncrement() {
+        guard let typedMinutes else { return super.accessibilityIncrement() }
+        if let index = SleepTimer.presets.firstIndex(where: { $0 > typedMinutes }) { onSelect?(index) }
+    }
+
+    override func accessibilityDecrement() {
+        guard let typedMinutes else { return super.accessibilityDecrement() }
+        if let index = SleepTimer.presets.lastIndex(where: { $0 < typedMinutes }) { onSelect?(index) }
     }
 }
 
 /// Obie karty i czytnik otwierają ten sam formularz. Zmiany dopiero po zatwierdzeniu.
 final class SleepTimerScreen: FormScreen, UITextFieldDelegate {
     private let timer = SleepTimer.shared
-    private let duration = ChoiceSlider("Wstrzymaj odtwarzanie po")
-    private let minutesSlider = MinuteSlider()
-    private let minutesTitle = UILabel()
+    private let duration = MinuteSlider("Wstrzymaj odtwarzanie po")
     private let custom = UITextField()
     private var applyButton = UIButton()
     private let countdown = UISwitch()
@@ -106,49 +119,47 @@ final class SleepTimerScreen: FormScreen, UITextFieldDelegate {
     }
 
     override func configure() {
-        let options = ["15 minut", "30 minut", "45 minut", "Godzina", "Półtorej godziny", "Dwie godziny", "Inna liczba minut"]
         if let minutes = timer.minutes {
-            selection = SleepTimer.presets.firstIndex(of: minutes) ?? SleepTimer.presets.count
-            if selection == SleepTimer.presets.count { custom.text = String(minutes) }
+            if let index = SleepTimer.presets.firstIndex(of: minutes) { selection = index }
+            else { custom.text = String(minutes) }
         }
         addChoice(duration) { [weak self] index in
-            self?.selection = index
-            self?.refresh()
+            guard let self else { return }
+            selection = index
+            custom.text = nil
+            custom.resignFirstResponder()
+            refresh()
         }
-        duration.show(options, index: selection)
+        duration.accessibilityHint = "Od 5 do 120 minut co 5. W następnym polu możesz wpisać własny czas."
+        let minutesTitle = UILabel()
         minutesTitle.font = .preferredFont(forTextStyle: .body)
         minutesTitle.adjustsFontForContentSizeCategory = true
         minutesTitle.numberOfLines = 0
         minutesTitle.textColor = BookStyle.ink
         minutesTitle.isAccessibilityElement = false
         minutesTitle.accessibilityElementsHidden = true
-        minutesTitle.text = "Liczba minut"
+        minutesTitle.text = "Wpisz własną liczbę minut"
         choices.addArrangedSubview(minutesTitle)
-        minutesSlider.accessibilityLabel = "Własna liczba minut"
-        minutesSlider.minimumValue = 1
-        minutesSlider.minimumTrackTintColor = BookStyle.accent
-        minutesSlider.maximumTrackTintColor = BookStyle.track
-        minutesSlider.minutes = Int(custom.text ?? "") ?? 20
-        minutesSlider.addTarget(self, action: #selector(slide), for: .valueChanged)
-        minutesSlider.addTarget(self, action: #selector(fillMinutes), for: .primaryActionTriggered)
-        addControl(minutesSlider, to: choices)
-        custom.text = String(minutesSlider.minutes)
-        custom.placeholder = "Minuty"
-        custom.accessibilityLabel = "Wpisz liczbę minut"
-        custom.addAction(UIAction { [weak self] _ in
-            guard let self, let minutes = try? SleepTimer.parse(custom.text ?? "") else { return }
-            minutesSlider.minutes = minutes
-        }, for: .editingChanged)
+        custom.accessibilityLabel = minutesTitle.text
+        custom.accessibilityHint = "Wpisz co najmniej 1 minutę lub zostaw puste, aby użyć suwaka."
+        custom.addAction(UIAction { [weak self] _ in self?.refresh() }, for: .editingChanged)
         custom.font = .preferredFont(forTextStyle: .body)
         custom.adjustsFontForContentSizeCategory = true
         custom.borderStyle = .roundedRect
+        custom.layer.cornerRadius = 7
+        custom.layer.borderWidth = 1
+        custom.layer.borderColor = BookStyle.track.resolvedColor(with: traitCollection).cgColor
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) {
+            (screen: SleepTimerScreen, _: UITraitCollection) in
+            screen.custom.layer.borderColor = BookStyle.track.resolvedColor(with: screen.traitCollection).cgColor
+        }
         custom.keyboardType = .numberPad
         custom.delegate = self
         addControl(custom, to: choices)
         addSwitch(countdown, label: "Odliczanie") { [weak self] in
             guard let self else { return }
             if countdown.isOn { apply() }
-            else { timer.set(nil) }
+            else { custom.resignFirstResponder(); timer.set(nil) }
         }
         applyButton = button("Ustaw od nowa") { [weak self] in self?.apply() }
         button("Zamknij") { [weak self] in self?.dismiss(animated: !UIAccessibility.isReduceMotionEnabled) }
@@ -156,20 +167,8 @@ final class SleepTimerScreen: FormScreen, UITextFieldDelegate {
     }
 
     override func refresh() {
-        custom.isHidden = selection != SleepTimer.presets.count
-        minutesTitle.isHidden = custom.isHidden
-        minutesSlider.isHidden = custom.isHidden
-        if custom.isHidden { custom.resignFirstResponder() }
-        updateControls()
-    }
-
-    @objc private func slide() {
-        minutesSlider.minutes = min(Int(Int32.max), Int(minutesSlider.value.rounded()))
-        fillMinutes()
-    }
-
-    @objc private func fillMinutes() {
-        custom.text = String(minutesSlider.minutes)
+        let entered = try? SleepTimer.parse(custom.text ?? "")
+        duration.display(entered ?? SleepTimer.presets[selection])
         updateControls()
     }
 
@@ -188,7 +187,8 @@ final class SleepTimerScreen: FormScreen, UITextFieldDelegate {
 
     private func apply() {
         do {
-            let minutes = custom.isHidden ? SleepTimer.presets[selection] : try SleepTimer.parse(custom.text ?? "")
+            let text = custom.text ?? ""
+            let minutes = text.isEmpty ? SleepTimer.presets[selection] : try SleepTimer.parse(text)
             custom.resignFirstResponder()
             timer.set(minutes)
             UIAccessibility.post(notification: .announcement, argument: timer.label)

@@ -52,10 +52,22 @@ def test_kontrolki_wyboru_bez_menu() -> None:
     assert "showsMenuAsPrimaryAction" not in code
     assert 'class BookSlider: ChoiceSlider' in code
     assert 'BookSlider("Wybierz księgę")' in code
-    assert 'ChoiceSlider("Wstrzymaj odtwarzanie po")' in code
-    assert 'class MinuteSlider: UISlider' in code
-    assert 'let countdown = UISwitch()' in code
-    assert 'addSwitch(countdown, label: "Odliczanie")' in code
     for label in ("Część liturgii", "Co chcesz czytać",
                   "Wybierz rozdział", "Kategoria cytatu"):
         assert f'ChoiceSlider("{label}")' in code
+
+
+def test_wylacznik_z_polem_obok_jednego_suwaka() -> None:
+    """Pole własnej wartości nie może zależeć od ostatniej pozycji suwaka."""
+    code = (ROOT / "ios/App/SleepTimer.swift").read_text("utf-8")
+    assert "class MinuteSlider: ChoiceSlider" in code
+    assert code.count("addChoice(") == 1
+    assert "stride(from: 5, through: 120, by: 5)" in code
+    assert "Wpisz własną liczbę minut" in code
+    assert "custom.isHidden" not in code
+    assert "Inna liczba minut" not in code
+    slider = code.index("addChoice(duration)")
+    field = code.index("addControl(custom, to: choices)")
+    toggle = code.index('addSwitch(countdown, label: "Odliczanie")')
+    assert slider < field < toggle
+    assert "let countdown = UISwitch()" in code

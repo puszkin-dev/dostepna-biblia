@@ -45,11 +45,10 @@ final class InterfaceTests: XCTestCase {
         XCTAssertTrue(pause.waitForExistence(timeout: 45), app.debugDescription)
         capture("Lektura")
         app.buttons["Wyłącznik czasowy"].tap()
-        let slider = app.sliders["Wstrzymaj odtwarzanie po"]
-        slider.adjust(toNormalizedSliderPosition: 1)
-        let minutes = app.sliders["Własna liczba minut"]
-        minutes.adjust(toNormalizedSliderPosition: 0)
-        XCTAssertEqual(app.textFields["Wpisz liczbę minut"].value as? String, "1")
+        let minutes = app.textFields["Wpisz własną liczbę minut"]
+        minutes.tap()
+        minutes.typeText("1")
+        XCTAssertEqual(minutes.value as? String, "1")
         let enable = app.switches["Odliczanie"]
         XCTAssertEqual(enable.value as? String, "0")
         enable.tap()
@@ -85,13 +84,18 @@ final class InterfaceTests: XCTestCase {
         let timer = app.buttons["wylacznik"]
         timer.tap()
         let slider = app.sliders["Wstrzymaj odtwarzanie po"]
-        XCTAssertEqual(slider.value as? String, "15 minut")
+        XCTAssertEqual(slider.value as? String, "5 minut")
+        let field = app.textFields["Wpisz własną liczbę minut"]
+        XCTAssertTrue(field.isHittable)
         capture("Czas domyślny")
         try app.performAccessibilityAudit()
         let enable = app.switches["Odliczanie"]
+        field.tap()
+        field.typeText("7")
+        XCTAssertEqual(slider.value as? String, "Wpisano: 7 minut")
         enable.tap()
-        slider.adjust(toNormalizedSliderPosition: 1)
-        XCTAssertTrue(app.sliders["Własna liczba minut"].exists)
+        XCTAssertTrue(app.buttons["Ustaw od nowa"].waitForExistence(timeout: 5))
+        capture("Odliczanie siedmiu minut")
         try app.performAccessibilityAudit()
         app.buttons["Zamknij"].tap()
         let previous = timer.label
@@ -99,17 +103,20 @@ final class InterfaceTests: XCTestCase {
         selectTab("Czytaj Biblię")
         XCTAssertEqual(timer.label, previous)
         timer.tap()
-        slider.adjust(toNormalizedSliderPosition: 0.5)
-        XCTAssertEqual(slider.value as? String, "Godzina")
+        XCTAssertEqual(field.value as? String, "7")
+        slider.adjust(toNormalizedSliderPosition: 1)
+        XCTAssertEqual(slider.value as? String, "120 minut")
+        XCTAssertNotEqual(field.value as? String, "7")
         app.buttons["Zamknij"].tap()
         XCTAssertEqual(timer.label, previous)
         timer.tap()
-        slider.adjust(toNormalizedSliderPosition: 0.5)
+        XCTAssertEqual(field.value as? String, "7")
+        slider.adjust(toNormalizedSliderPosition: 1)
         app.buttons["Ustaw od nowa"].tap()
         app.buttons["Zamknij"].tap()
         XCTAssertNotEqual(timer.label, previous)
         timer.tap()
-        XCTAssertEqual(slider.value as? String, "Godzina")
+        XCTAssertEqual(slider.value as? String, "120 minut")
         enable.tap()
         app.buttons["Zamknij"].tap()
         XCTAssertEqual(timer.label, "Wyłącznik czasowy")

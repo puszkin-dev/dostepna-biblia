@@ -31,9 +31,11 @@ final class VisualTests: XCTestCase {
         let duration = app.sliders["Wstrzymaj odtwarzanie po"]
         XCTAssertTrue(duration.waitForExistence(timeout: 5))
         capture("Czas odczytu")
-        duration.adjust(toNormalizedSliderPosition: 1)
-        let custom = app.sliders["Własna liczba minut"]
+        let custom = app.textFields["Wpisz własną liczbę minut"]
         XCTAssertTrue(custom.exists)
+        custom.tap()
+        custom.typeText("7")
+        capture("Wpisywanie czasu")
         let toggle = app.switches["Odliczanie"]
         toggle.tap()
         capture("Własne minuty")
