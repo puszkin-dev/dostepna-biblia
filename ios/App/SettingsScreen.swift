@@ -68,22 +68,10 @@ final class SettingsScreen: FormScreen {
             self?.preferences.volume = SpeechPreferences.percentages[index]
             SpeechReader.shared.leave()
         }
-        let numberLabel = UILabel()
-        numberLabel.text = "Odczytuj numery wersetów"
-        numberLabel.numberOfLines = 0
-        numberLabel.font = .preferredFont(forTextStyle: .body)
-        numberLabel.adjustsFontForContentSizeCategory = true
-        numberLabel.isAccessibilityElement = false
-        verseNumbers.accessibilityLabel = numberLabel.text
-        verseNumbers.addAction(UIAction { [weak self] _ in
+        addSwitch(verseNumbers, label: "Odczytuj numery wersetów") { [weak self] in
             guard let self else { return }
             preferences.readVerseNumbers = verseNumbers.isOn
-        }, for: .valueChanged)
-        let numberRow = UIStackView(arrangedSubviews: [numberLabel, verseNumbers])
-        numberRow.alignment = .center
-        numberRow.spacing = 12
-        numberRow.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
-        choices.addArrangedSubview(numberRow)
+        }
         configureCloud()
         notice.numberOfLines = 0
         notice.font = .preferredFont(forTextStyle: .body)
@@ -101,8 +89,8 @@ final class SettingsScreen: FormScreen {
             UIAccessibility.post(notification: .announcement, argument: "Przywrócono domyślne ustawienia mowy.")
         }
         continueBook = button("Wznów ostatnie czytanie Eleven Labs") { [weak self] in
-            guard let self, let (book, _) = ElevenBookmark.load() else { return }
-            let saved = book.chapter ?? Reading(name: book.title, text: book.parts.joined(separator: "\n\n"))
+            guard let self, let book = bookmarkForResume(), !book.local else { return }
+            let saved = book.original
             let reader = TextScreen(reading: saved)
             reader.onSave = { [weak self] in self?.export(saved) }
             reader.resumeOnOpen = true
@@ -153,7 +141,6 @@ final class SettingsScreen: FormScreen {
 
     override func refresh() {
         catalog = preferences.cloudVoices
-        bookmarkTitle = ElevenBookmark.load()?.0.title
         forget.isHidden = (try? ElevenKey.read()) == nil
         let current = groupIndex(for: preferences.voiceID)
         if preferences.voiceID != nil && current == nil && !groups.isEmpty {
@@ -374,7 +361,11 @@ final class SettingsScreen: FormScreen {
             UIAccessibility.post(notification: .announcement, argument: notice.text)
         }
     }
-    override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); refresh() }
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        bookmarkTitle = ReadingBookmark.load().flatMap { $0.0.local ? nil : $0.0.title }
+        refresh()
+    }
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         refreshCloudCatalog()

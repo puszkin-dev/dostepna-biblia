@@ -22,6 +22,99 @@ final class InterfaceTests: XCTestCase {
         app.tabBars.buttons[name].tap()
     }
 
+    private func capture(_ name: String) {
+        let image = XCTAttachment(screenshot: app.screenshot())
+        image.name = name
+        image.lifetime = .keepAlways
+        add(image)
+    }
+
+    func testOdmierzonaMinutaIPowrotPoRestarcie() throws {
+        selectTab("Czytaj Biblię")
+        let book = app.sliders["Wybierz księgę"]
+        book.adjust(toNormalizedSliderPosition: 71.0 / 72.0)
+        let name = try XCTUnwrap(book.value as? String)
+        XCTAssertTrue(name.contains("List"), name)
+        let listen = app.buttons["Posłuchaj"]
+        expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: listen)
+        waitForExpectations(timeout: 25)
+        XCTAssertEqual(app.sliders["Wybierz rozdział"].value as? String, "Całość")
+        capture("Księga")
+        listen.tap()
+        let pause = app.buttons["Wstrzymaj czytanie"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 45), app.debugDescription)
+        capture("Lektura")
+        app.buttons["Wyłącznik czasowy"].tap()
+        let slider = app.sliders["Wstrzymaj odtwarzanie po"]
+        slider.adjust(toNormalizedSliderPosition: 1)
+        let minutes = app.sliders["Własna liczba minut"]
+        minutes.adjust(toNormalizedSliderPosition: 0)
+        XCTAssertEqual(app.textFields["Wpisz liczbę minut"].value as? String, "1")
+        let enable = app.switches["Odliczanie"]
+        XCTAssertEqual(enable.value as? String, "0")
+        enable.tap()
+        let start = Date()
+        XCTAssertTrue(app.buttons["Ustaw od nowa"].waitForExistence(timeout: 5))
+        capture("Wyłącznik")
+        app.buttons["Zamknij"].tap()
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        let resume = app.buttons["Wznów czytanie"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 72))
+        let elapsed = Date().timeIntervalSince(start)
+        print("Pauza po \(elapsed) s.")
+        XCTAssertTrue((55...69).contains(elapsed))
+        app.terminate()
+        app.launch()
+        let last = app.buttons["ostatnieCzytanie"]
+        XCTAssertTrue(last.waitForExistence(timeout: 6))
+        XCTAssertEqual(last.value as? String, name + " — całość")
+        XCTAssertFalse(pause.exists)
+        capture("Wznowienie")
+        last.tap()
+        XCTAssertTrue(pause.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.tabBars.buttons["Czytaj Biblię"].isSelected)
+        app.buttons["Zatrzymaj czytanie"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertEqual(book.value as? String, name)
+        XCTAssertEqual(app.sliders["Wybierz rozdział"].value as? String, "Całość")
+        selectTab("Liturgia")
+        XCTAssertFalse(last.exists)
+    }
+
+    func testWyborCzasuNaObuKartach() throws {
+        let timer = app.buttons["wylacznik"]
+        timer.tap()
+        let slider = app.sliders["Wstrzymaj odtwarzanie po"]
+        XCTAssertEqual(slider.value as? String, "15 minut")
+        capture("Czas domyślny")
+        try app.performAccessibilityAudit()
+        let enable = app.switches["Odliczanie"]
+        enable.tap()
+        slider.adjust(toNormalizedSliderPosition: 1)
+        XCTAssertTrue(app.sliders["Własna liczba minut"].exists)
+        try app.performAccessibilityAudit()
+        app.buttons["Zamknij"].tap()
+        let previous = timer.label
+        XCTAssertTrue(previous.hasPrefix("Wyłącznik czasowy do "), previous)
+        selectTab("Czytaj Biblię")
+        XCTAssertEqual(timer.label, previous)
+        timer.tap()
+        slider.adjust(toNormalizedSliderPosition: 0.5)
+        XCTAssertEqual(slider.value as? String, "Godzina")
+        app.buttons["Zamknij"].tap()
+        XCTAssertEqual(timer.label, previous)
+        timer.tap()
+        slider.adjust(toNormalizedSliderPosition: 0.5)
+        app.buttons["Ustaw od nowa"].tap()
+        app.buttons["Zamknij"].tap()
+        XCTAssertNotEqual(timer.label, previous)
+        timer.tap()
+        XCTAssertEqual(slider.value as? String, "Godzina")
+        enable.tap()
+        app.buttons["Zamknij"].tap()
+        XCTAssertEqual(timer.label, "Wyłącznik czasowy")
+    }
+
     #if targetEnvironment(simulator)
     func testOdmowaPrzypomnieniaNieBlokujeAplikacji() throws {
         let appearance = XCUIDevice.shared.appearance
@@ -115,6 +208,8 @@ final class InterfaceTests: XCTestCase {
         selectTab("Ustawienia")
         XCTAssertTrue(app.buttons["Odsłuchaj próbkę"].exists)
         selectTab("Liturgia")
+        XCTAssertTrue(app.buttons["Wznów czytanie"].exists)
+        app.buttons["Zatrzymaj czytanie"].tap()
         XCTAssertTrue(app.buttons["Czytaj na głos"].exists)
     }
 
@@ -191,8 +286,9 @@ final class InterfaceTests: XCTestCase {
         player.play()
         wait(for: [played], timeout: 5)
         app.activate()
-        XCTAssertTrue(app.buttons["Czytaj na głos"].waitForExistence(timeout: 8))
-        XCTAssertFalse(app.buttons["Wznów czytanie"].exists)
+        XCTAssertTrue(app.buttons["Wznów czytanie"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Wstrzymaj czytanie"].exists)
+        app.buttons["Zatrzymaj czytanie"].tap()
         #endif
     }
 

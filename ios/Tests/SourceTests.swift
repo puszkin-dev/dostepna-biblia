@@ -3,6 +3,29 @@ import XCTest
 
 /// Próby integracyjne z żywym źródłem; wymagają internetu i dostępnego kalendarza.
 final class SourceTests: XCTestCase {
+    @MainActor func testCalaKsiegaRuty() async throws {
+        let service = BibleService()
+        let book = try XCTUnwrap(Book.all.first { $0.code == "Rt" })
+        let chapters = try await service.chapters(book)
+        XCTAssertEqual(chapters, [0, 1, 2, 3, 4])
+        let loader = BookLoader(book: book, numbers: chapters, service: service)
+        let value = try await loader.load(nil) { _ in }
+        XCTAssertEqual(value.name, "Księga Rut — całość")
+        XCTAssertEqual(value.verses.filter { $0.number == 1 }.compactMap(\.chapter), [1, 2, 3, 4])
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = try value.writeTXT(in: directory)
+        let saved = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertEqual(saved, value.text)
+        for number in chapters {
+            XCTAssertTrue(saved.contains("/Rt/\(number)/"))
+            let part = try await loader.load(number) { _ in }
+            XCTAssertTrue(saved.contains(part.text))
+            XCTAssertTrue(value.speechText(readVerseNumbers: false).contains(part.speechText(readVerseNumbers: false)))
+        }
+    }
+
     func testWszystkieCzesciLiturgii() async throws {
         var date = ReadingDate()
         date.year = 2026

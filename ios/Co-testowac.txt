@@ -1,5 +1,11 @@
-Wyszukiwanie i zapisywanie tekstu
+Całe księgi, wyłącznik czasowy i powrót do lektury
 
-Wyszukaj „judasz”. Na liście przeczytaj znaleziony fragment, a potem wybierz „Czytaj cały rozdział” lub „Posłuchaj całego rozdziału”. Po powrocie sprawdź, czy jesteś przy tym samym wyniku. Nie ma już osobnego przycisku do odczytu całej listy.
+1. Na karcie „Czytaj Biblię” wybierz np. List Judy. Przy zmianie księgi VoiceOver powinien pozostać na jej nazwie. Stuknij dwukrotnie, aby przejść do rozdziałów. Sprawdź kolejno „Całość”, „0 — Wstęp” i „1”.
 
-Aby zapisać fragmenty, wróć do formularza wyszukiwania i wybierz „Zapisz do pliku tekstowego”. Sprawdź również drugą stronę wyników: zapisany plik powinien zawierać tylko bieżącą stronę. Ta sama nazwa przycisku obowiązuje przy zapisie liturgii, cytatu i rozdziału Biblii.
+2. Wybierz „Całość”. Wypróbuj „Czytaj”, „Posłuchaj” i „Zapisz do pliku tekstowego”. W Księdze Rut sprawdź, czy w jednym pliku jest wstęp i wszystkie cztery rozdziały. Na liście wersetów sprawdź, czy słyszysz też numer rozdziału.
+
+3. Podczas słuchania otwórz „Wyłącznik czasowy”. Wybierz „Inna liczba minut”, ustaw suwakiem albo wpisz 1, włącz przełącznik „Odliczanie” i zamknij okno. Po minucie lektor powinien zrobić pauzę, a VoiceOver nadal działać. Sprawdź też zmianę czasu, wyłączenie odliczania i to, czy obie karty pokazują tę samą godzinę końca.
+
+4. Zrób pauzę w trakcie słuchania księgi. Zamknij aplikację i otwórz ponownie. Lektor nie powinien sam ruszyć. W Liturgii znajdź „Wznów ostatnie czytanie” z tytułem. Sprawdź, czy wracasz do właściwego miejsca. Powtórz z psalmem z innego dnia. Po „Zatrzymaj czytanie” przycisk wznowienia powinien zniknąć.
+
+Do prób wystarczy głos iPhone’a. W Eleven Labs dłuższa lektura może zużyć sporo kredytów.

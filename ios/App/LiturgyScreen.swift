@@ -59,6 +59,14 @@ final class CalendarWheels: UIPickerView, UIPickerViewDataSource, UIPickerViewAc
         selectRow(row, inComponent: component, animated: false)
         pickerView(self, didSelectRow: row, inComponent: component)
     }
+
+    func restore(_ value: ReadingDate) {
+        date = value
+        reloadComponent(1)
+        selectRow(date.month - 1, inComponent: 0, animated: false)
+        selectRow(date.day - 1, inComponent: 1, animated: false)
+        selectRow(date.year - years.lowerBound, inComponent: 2, animated: false)
+    }
 }
 
 extension BibleService {
@@ -100,7 +108,8 @@ final class LiturgyScreen: FormScreen {
         let today = ReadingDate()
         let retry: () -> Void = { [weak self] in self?.openReminder() }
         perform("Otwieranie dzisiejszej liturgii…", retry: retry) { [self] in
-            let value = try await service.reminderReading(for: today)
+            var value = try await service.reminderReading(for: today)
+            value.origin = .liturgy(today, .all)
             guard visible else { return }
             let reader = TextScreen(reading: value)
             reader.reminderDate = today
@@ -113,9 +122,14 @@ final class LiturgyScreen: FormScreen {
     private let largeDate = ["Wybierz miesiąc", "Wybierz dzień", "Wybierz rok"].map(ChoiceSlider.init)
     private var part = Part.all
     private let partSlider = ChoiceSlider("Część liturgii")
+    private var resumeButton = UIButton()
     private var reopen = UIButton()
 
     override func configure() {
+        resumeButton = button("Wznów ostatnie czytanie") { [weak self] in self?.resumeLastReading() }
+        resumeButton.accessibilityIdentifier = "ostatnieCzytanie"
+        resumeButton.accessibilityLabel = "Wznów ostatnie czytanie"
+        fields.insertArrangedSubview(resumeButton, at: 1)
         wheels.changed = { [weak self] in
             self?.clearResult()
             self?.refresh()
@@ -134,8 +148,43 @@ final class LiturgyScreen: FormScreen {
         }
         button("Czytaj") { [weak self] in self?.load(.read) }
         button("Posłuchaj") { [weak self] in self?.load(.listen) }
+        addSleepTimer()
         button("Zapisz do pliku tekstowego") { [weak self] in self?.load(.save) }
         reopen = button("Otwórz pobrany tekst") { [weak self] in self?.openReading() }
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        let saved = ReadingBookmark.load()?.0
+        resumeButton.isHidden = saved == nil
+        resumeButton.configuration?.subtitle = saved?.title
+        resumeButton.subtitleLabel?.numberOfLines = 0
+        resumeButton.accessibilityValue = saved?.title
+    }
+
+    private func resumeLastReading() {
+        guard !busy, let saved = bookmarkForResume() else { return }
+        let value = saved.original
+        switch value.origin {
+        case .bible(let code, let chapters, let selected):
+            guard let tabs = tabBarController, let controllers = tabs.viewControllers, controllers.indices.contains(1),
+                  let nav = controllers[1] as? UINavigationController,
+                  let bible = nav.viewControllers.first as? BibleScreen else { return }
+            nav.popToRootViewController(animated: false)
+            bible.restore(value, code: code, chapters: chapters, selected: selected)
+            tabs.selectedIndex = 1
+        case .liturgy(let date, let section):
+            wheels.restore(date)
+            part = section
+            display(value, action: .listen)
+            refresh()
+        case nil:
+            // Starsza sesja Eleven Labs nie przechowywała ustawień formularza.
+            let reader = TextScreen(reading: value)
+            reader.resumeOnOpen = true
+            reader.onSave = { [weak self] in self?.export(value) }
+            navigationController?.pushViewController(reader, animated: !UIAccessibility.isReduceMotionEnabled)
+        }
     }
 
     override func refresh() {

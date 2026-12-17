@@ -12,7 +12,9 @@ Przed planowaniem lub implementacją kolejnej funkcji iOS, pozostając na `ios`,
 
 Wzorcem funkcji jest aplikacja Windows z `main` tego repozytorium. Kod Androida nie jest zależnością portu. Zachowuj jawne wymagania iOS i natywną obsługę VoiceOver.
 
-Punkt odniesienia: `2f450d8` (Windows 1.1.5.3; poprzednio `5b32473`). Rozliczenie różnic w `ios/Mapa-funkcji.md`.
+Punkt odniesienia: `439fe2c` (Windows 1.1.6; poprzednio `2f450d8`). Rozliczenie różnic w `ios/Mapa-funkcji.md`.
+
+Wybory z wielu wartości pozostaw jako regulacje VoiceOver (suwaki lub koła, bez menu kontekstowych), a włączanie i wyłączanie jako natywne przełączniki iOS. Sprawdzaj również nazwę, stan i kolejność fokusu, nie tylko typ kontrolki.
 
 ## Orientacja podczas testów iOS
 

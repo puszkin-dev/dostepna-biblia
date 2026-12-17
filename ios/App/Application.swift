@@ -44,7 +44,10 @@ final class BibleScene: UIResponder, UIWindowSceneDelegate {
         showReminderIfActive()
     }
 
-    func sceneDidBecomeActive(_ scene: UIScene) { showReminderIfActive() }
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        SleepTimer.shared.expireIfNeeded()
+        showReminderIfActive()
+    }
     func sceneDidEnterBackground(_ scene: UIScene) {
         if !pendingReminder { lastDelivery = nil }
     }

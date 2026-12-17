@@ -73,30 +73,7 @@ final class ReminderSettings: FormScreen, UIPickerViewDataSource, UIPickerViewAc
     private var revision = 0
 
     override func configure() {
-        let label = UILabel()
-        label.text = "Codzienne przypomnienie o liturgii"
-        label.numberOfLines = 0
-        label.font = .preferredFont(forTextStyle: .body)
-        label.adjustsFontForContentSizeCategory = true
-        label.isAccessibilityElement = false
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        toggle.setContentHuggingPriority(.required, for: .horizontal)
-        toggle.setContentCompressionResistancePriority(.required, for: .horizontal)
-        toggle.accessibilityLabel = label.text
-        toggle.addAction(UIAction { [weak self] _ in self?.switchReminder() }, for: .valueChanged)
-        let row = UIStackView(arrangedSubviews: [label, toggle])
-        func arrangeRow(_ traits: UITraitCollection) {
-            let large = traits.preferredContentSizeCategory.isAccessibilityCategory
-            row.axis = large ? .vertical : .horizontal
-            row.alignment = large ? .leading : .center
-        }
-        arrangeRow(traitCollection)
-        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (screen: ReminderSettings, _: UITraitCollection) in
-            arrangeRow(screen.traitCollection)
-        }
-        row.spacing = 12
-        row.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
-        choices.addArrangedSubview(row)
+        addSwitch(toggle, label: "Codzienne przypomnienie o liturgii") { [weak self] in self?.switchReminder() }
         heading("Godzina przypomnienia", in: choices)
         wheels.dataSource = self
         wheels.delegate = self

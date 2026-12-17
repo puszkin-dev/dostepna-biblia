@@ -19,3 +19,5 @@ R-006 — Jeden zapis lokalny: pauza, zamknięcie i restart, pozycja głosu i te
 R-007 — Wznów ostatnie czytanie z tytułem w Liturgii, właściwa karta i wybory, bez samoczynnego startu i ponownego pobrania treści. (65f139e)
 
 R-008 — Sprawdzić VoiceOver, układ, urządzenie, regresje, zaktualizować instrukcję, mapę i wskazówki dla testerów. Zachować 1.0 (7), bez publikacji. (Zasady projektu i iOS)
+
+17.12.2026 — R-002, R-004, R-008: zachować dotychczasowe karty i regulacje bez menu kontekstowych. Do stanów włączone/wyłączone zwykły przełącznik iOS. W wyłączniku: gotowe czasy i własne minuty regulacją, dodatkowo wpisywanie liczby; przełącznik zamiast dwóch przycisków Windows.

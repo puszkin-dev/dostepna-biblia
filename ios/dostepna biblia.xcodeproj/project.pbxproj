@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		02FD1207B130F768044D4992 /* SleepTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50FF4EFCF314CC56D520F1BD /* SleepTimer.swift */; };
 		05B66BC751BCBE0033C00E0C /* ElevenService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C5ED7B9CE0721789AD630B8 /* ElevenService.swift */; };
 		0F3B31A913DD7E59643433EC /* InterfaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93B9C883F1FB2ACCF7561602 /* InterfaceTests.swift */; };
 		11DF973EFDFA98B58FD9C3B0 /* VoiceOverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EC0E648DFAA878885570D6D /* VoiceOverTests.swift */; };
@@ -64,6 +65,7 @@
 		2FB691050DBCF48D9B973E8F /* LiturgyScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiturgyScreen.swift; sourceTree = "<group>"; };
 		3C5ED7B9CE0721789AD630B8 /* ElevenService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElevenService.swift; sourceTree = "<group>"; };
 		4A1316139FECFEF26EE18F46 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		50FF4EFCF314CC56D520F1BD /* SleepTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepTimer.swift; sourceTree = "<group>"; };
 		5933E88BE0D2B5A475DB4FDC /* VerseList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerseList.swift; sourceTree = "<group>"; };
 		63376A0E1274BCFD3BA2A5F2 /* AppearanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceTests.swift; sourceTree = "<group>"; };
 		6503EEB0411B46E7ECD36815 /* SpeechReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechReader.swift; sourceTree = "<group>"; };
@@ -175,6 +177,7 @@
 				4A1316139FECFEF26EE18F46 /* PrivacyInfo.xcprivacy */,
 				8AB6E8B92C2A2D615939D82F /* Readings.swift */,
 				C8F2B0001DB1F16864BE701A /* SettingsScreen.swift */,
+				50FF4EFCF314CC56D520F1BD /* SleepTimer.swift */,
 				6503EEB0411B46E7ECD36815 /* SpeechReader.swift */,
 				5933E88BE0D2B5A475DB4FDC /* VerseList.swift */,
 			);
@@ -330,6 +333,7 @@
 				3DE8BD1728B558EC9FA761B7 /* OtherScreens.swift in Sources */,
 				A26B2B9EF9C35D9DF3158527 /* Readings.swift in Sources */,
 				A26C80B938D7A31A08F8DA28 /* SettingsScreen.swift in Sources */,
+				02FD1207B130F768044D4992 /* SleepTimer.swift in Sources */,
 				8A3F51E46792B69E77BF5738 /* SpeechReader.swift in Sources */,
 				4634318FB1C34D2F30ED644A /* VerseList.swift in Sources */,
 			);

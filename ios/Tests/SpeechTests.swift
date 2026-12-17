@@ -4,6 +4,145 @@ import XCTest
 
 @MainActor
 final class SpeechTests: XCTestCase {
+    func testCzasWlasnyIAnulowanie() throws {
+        XCTAssertEqual(SleepTimer.presets, [15, 30, 45, 60, 90, 120])
+        XCTAssertEqual(try SleepTimer.parse(" 20 "), 20)
+        XCTAssertEqual(try SleepTimer.parse("1"), 1)
+        XCTAssertEqual(try SleepTimer.parse("2147483647"), Int(Int32.max))
+        for invalid in ["", "-1", "0", "1.5", "1,5", "7 minut", "2147483648", "++2"] {
+            XCTAssertThrowsError(try SleepTimer.parse(invalid))
+        }
+        let timer = SleepTimer()
+        timer.set(15)
+        XCTAssertTrue(timer.label.hasPrefix("Wyłącznik czasowy do "))
+        timer.set(90)
+        timer.expireIfNeeded(now: .now.advanced(by: .seconds(901)))
+        XCTAssertEqual(timer.minutes, 90)
+        timer.set(nil)
+        timer.expireIfNeeded(now: .now.advanced(by: .seconds(5401)))
+        XCTAssertEqual(timer.expirations, 0)
+        XCTAssertNil(timer.minutes)
+    }
+
+    func testPauzaCzasowaIZapamietanieSlowa() async throws {
+        let reader = SpeechReader.shared
+        let timer = SleepTimer.shared
+        try XCTSkipIf(ReadingBookmark.load() != nil, "Na urządzeniu jest prywatny zapis.")
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let settings = SpeechPreferences(defaults)
+        let text = String(repeating: "Pokój wam. Dobrego dnia. Niech radość będzie z wami. ", count: 15)
+        let value = Reading(name: "Próba pauzy", text: text, origin: .liturgy(ReadingDate(), .psalm))
+        defer {
+            timer.set(nil)
+            reader.stop()
+            if ReadingBookmark.load()?.0.title == value.name { try? ReadingBookmark.clear() }
+            defaults.removePersistentDomain(forName: suite)
+        }
+        timer.set(1)
+        _ = try reader.start(text, title: value.name, settings: settings, chapter: value)
+        try await Task.sleep(nanoseconds: 3_800_000_000)
+        XCTAssertEqual(reader.state, .speaking)
+        timer.expireIfNeeded(now: .now.advanced(by: .seconds(61)))
+        XCTAssertEqual(reader.state, .paused)
+        let (book, cursor) = try XCTUnwrap(ReadingBookmark.load())
+        XCTAssertEqual(book.original, value)
+        XCTAssertTrue(book.local)
+        XCTAssertTrue(book.parts.allSatisfy { $0.unicodeScalars.count <= 180 })
+        print("Zapis lektora: fragment \(cursor.index), znak \(cursor.character ?? 0)")
+        XCTAssertTrue(cursor.index > 0 || (cursor.character ?? 0) > 0)
+        timer.set(1)
+        timer.expireIfNeeded(now: .now.advanced(by: .seconds(61)))
+        XCTAssertEqual(reader.state, .paused)
+        reader.leave()
+        _ = try reader.start(text, title: value.name, settings: settings, chapter: value)
+        let restored = try XCTUnwrap(ReadingBookmark.load())
+        XCTAssertEqual(restored.0.id, book.id)
+        XCTAssertEqual(restored.1.index, cursor.index)
+        XCTAssertEqual(restored.1.character, cursor.character)
+        reader.stop()
+        XCTAssertNil(ReadingBookmark.load())
+    }
+
+    func testZakonczenieUsuwaMiejsceIPauzaWPrzygotowaniu() async throws {
+        try XCTSkipIf(ReadingBookmark.load() != nil, "Na urządzeniu jest prywatny zapis.")
+        let reader = SpeechReader.shared
+        let timer = SleepTimer.shared
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { reader.stop(); timer.set(nil); defaults.removePersistentDomain(forName: suite) }
+        let settings = SpeechPreferences(defaults)
+        let value = Reading(name: "Krótka próba", text: "Pokój wam.", origin: .liturgy(ReadingDate(), .all))
+        _ = try reader.start(value.text, title: value.name, settings: settings, chapter: value)
+        timer.set(1)
+        timer.expireIfNeeded(now: .now.advanced(by: .seconds(61)))
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertEqual(reader.state, .paused)
+        reader.resume()
+        for _ in 0..<90 where reader.state != .idle { try await Task.sleep(nanoseconds: 100_000_000) }
+        XCTAssertEqual(reader.state, .idle)
+        XCTAssertNil(ReadingBookmark.load())
+    }
+
+    func testPozycjaPrzedPodlaczeniemOdtwarzacza() throws {
+        let stream = try ElevenAudio(offset: 2.5, preferences: SpeechPreferences())
+        XCTAssertEqual(stream.position, 2.5)
+        stream.pause()
+        XCTAssertEqual(stream.position, 2.5)
+        try stream.resume()
+        XCTAssertFalse(stream.hasStarted)
+        XCTAssertThrowsError(try stream.endOfInput())
+        stream.close()
+        XCTAssertEqual(stream.position, 2.5)
+    }
+
+    func testPauzaPrzedPierwszaRamkaIPrzyKoncuMP3() async throws {
+        // Wyłącznie własna próbka aplikacji. Bez kontaktu z usługą ani dostępu do klucza.
+        let settings = SpeechPreferences()
+        let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ElevenMP3")
+        let sample = SettingsScreen.cloudSampleText
+        let urls = settings.cloudVoices.map {
+            directory.appendingPathComponent(ElevenText.cacheID(text: sample, voice: $0.voice_id) + ".mp3")
+        }
+        guard let url = urls.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else {
+            throw XCTSkip("Nie ma wcześniejszej próbki Eleven Labs. Nie zamawiamy nowej.")
+        }
+        let bytes = try Data(contentsOf: url)
+        XCTAssertTrue(ElevenMP3.complete(bytes))
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playback)
+        try session.setActive(true)
+        defer { try? session.setActive(false, options: .notifyOthersOnDeactivation) }
+        for offset in [0.0, 60.0] {
+            let stream = try ElevenAudio(offset: offset, preferences: settings)
+            defer { stream.close() }
+            var finished = false
+            stream.onEnd = { finished = true }
+            stream.pause()
+            try stream.feed(bytes)
+            try stream.endOfInput()
+            try await Task.sleep(nanoseconds: 200_000_000)
+            XCTAssertFalse(stream.hasStarted)
+            XCTAssertFalse(finished)
+            XCTAssertEqual(stream.position, offset)
+            try stream.resume()
+            XCTAssertEqual(stream.hasStarted, offset == 0)
+            for _ in 0..<70 where !finished { try await Task.sleep(nanoseconds: 100_000_000) }
+            XCTAssertTrue(finished)
+        }
+    }
+
+    func testWeryfikacjaZapisu() throws {
+        var date = ReadingDate()
+        date.month = 13
+        XCTAssertFalse(Reading(name: "Zła data", text: "A", origin: .liturgy(date, .all)).validForPlayback)
+        XCTAssertFalse(Reading(name: "Zła pozycja", text: "A", verses: [.init(number: 2, offset: Int.max)]).validForPlayback)
+        let bad = Reading.Origin.bible(code: "Rdz", chapters: [0, 1], selected: 2)
+        XCTAssertFalse(Reading(name: "Rdz", text: "A", origin: bad).validForPlayback)
+        let good = Reading.Origin.bible(code: "Rdz", chapters: [0, 1], selected: nil)
+        XCTAssertTrue(Reading(name: "Rdz", text: "A", origin: good).validForPlayback)
+    }
     func testUstawieniaGraniceUszkodzenieIReset() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -378,7 +517,7 @@ final class ElevenDeviceTests: XCTestCase {
         try XCTSkipUnless(manager.fileExists(atPath: file.path), "Bez jawnie dostarczonego klucza nie zamawiamy mowy.")
         let key = try String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
         try manager.removeItem(at: file)
-        try XCTSkipIf(ElevenBookmark.load() != nil || manager.fileExists(atPath: restoreURL.path),
+        try XCTSkipIf(ReadingBookmark.load() != nil || manager.fileExists(atPath: restoreURL.path),
                       "Nie zastępujemy istniejącej sesji czytania.")
         let defaults = UserDefaults.standard
         let old = keys.reduce(into: [String: Any]()) { $0[$1] = defaults.object(forKey: $1) }
@@ -425,7 +564,7 @@ final class ElevenDeviceTests: XCTestCase {
             }
             try ElevenKey.remove()
         }
-        let book = ElevenBookmark(id: UUID(), title: title, parts: parts, voice: voice.voice_id, model: ElevenNetwork.model)
+        let book = ReadingBookmark(id: UUID(), title: title, parts: parts, voice: voice.voice_id, model: ElevenNetwork.model)
         try book.save()
         let reader = SpeechReader.shared
         let text = parts.joined(separator: "\n\n")
@@ -439,7 +578,7 @@ final class ElevenDeviceTests: XCTestCase {
         try await until("Czytnik nie zakończył pracy z prawdziwym strumieniem.", timeout: 90) { reader.state == .idle }
         if let error = reader.takeCloudError() { throw ReaderError(error) }
         XCTAssertEqual(began, 3)
-        XCTAssertNil(ElevenBookmark.load())
+        XCTAssertNil(ReadingBookmark.load())
         for url in files {
             XCTAssertTrue(ElevenMP3.complete(try Data(contentsOf: url)))
             let file = try AVAudioFile(forReading: url)
@@ -458,7 +597,7 @@ final class ElevenDeviceTests: XCTestCase {
         reader.pause()
         XCTAssertEqual(reader.state, .paused)
         reader.leave()
-        let saved = try XCTUnwrap(ElevenBookmark.load())
+        let saved = try XCTUnwrap(ReadingBookmark.load())
         XCTAssertEqual(saved.0.id, book.id)
         XCTAssertGreaterThan(saved.1.seconds, 0)
         print("Pozostawiono sesję do próby po restarcie: fragment \(saved.1.index + 1), \(saved.1.seconds) s.")
@@ -466,7 +605,7 @@ final class ElevenDeviceTests: XCTestCase {
 
     func testMiejsceNaAutentycznymNagraniuBezPonownegoZamawiania() async throws {
         try XCTSkipUnless(manager.fileExists(atPath: restoreURL.path), "Brak przygotowanych prawdziwych nagrań.")
-        let saved = try XCTUnwrap(ElevenBookmark.load())
+        let saved = try XCTUnwrap(ReadingBookmark.load())
         XCTAssertEqual(saved.0.title, title)
         let files = manager.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("ElevenMP3")
         for part in Set(saved.0.parts) {
@@ -487,10 +626,10 @@ final class ElevenDeviceTests: XCTestCase {
         try await Task.sleep(nanoseconds: 480_000_000)
         player.pause()
         XCTAssertEqual(player.state, .paused)
-        let before = try XCTUnwrap(ElevenBookmark.load()).1
+        let before = try XCTUnwrap(ReadingBookmark.load()).1
         try await Task.sleep(nanoseconds: 120_000_000)
         player.leave()
-        let after = try XCTUnwrap(ElevenBookmark.load()).1
+        let after = try XCTUnwrap(ReadingBookmark.load()).1
         XCTAssertGreaterThan(after.seconds, 0.15)
         XCTAssertEqual(before.seconds, after.seconds, accuracy: 0.01)
         print("Pauza i wyjście: fragment \(after.index + 1), zapisana pozycja \(after.seconds) s.")
@@ -568,7 +707,7 @@ final class ElevenDeviceTests: XCTestCase {
     func testPrzywrocPoProbieNaZyczenie() throws {
         try XCTSkipUnless(manager.fileExists(atPath: restoreURL.path), "Brak zapisu ustawień próby.")
         let saved = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: restoreURL), format: nil) as? [String: Any])
-        if ElevenBookmark.load()?.0.title == title { try ElevenBookmark.clear() }
+        if ReadingBookmark.load()?.0.title == title { try ReadingBookmark.clear() }
         for key in keys { UserDefaults.standard.set(saved[key], forKey: key) }
         try manager.removeItem(at: restoreURL)
     }

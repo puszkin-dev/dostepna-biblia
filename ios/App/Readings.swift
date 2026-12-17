@@ -20,6 +20,23 @@ struct Reading: Equatable, Codable {
         case liturgy(ReadingDate, Part)
     }
 
+    var validForPlayback: Bool {
+        let length = text.utf16.count
+        guard !text.isEmpty, !name.isEmpty, !name.contains("/"),
+              verses.allSatisfy({ $0.number > 0 && $0.offset >= 0 && $0.offset <= length - String($0.number).utf16.count }) else {
+            return false
+        }
+        switch origin {
+        case .bible(let code, let chapters, let selected):
+            return Book.all.contains { $0.code == code } && chapters.count > 1
+                && chapters.elementsEqual(chapters.indices) && (selected.map(chapters.contains) ?? true)
+        case .liturgy(let date, _):
+            return (2000...ReadingDate().year + 1).contains(date.year)
+                && (1...12).contains(date.month) && (1...date.lastDay).contains(date.day)
+        case nil: return true
+        }
+    }
+
     func speechText(readVerseNumbers: Bool) -> String {
         readVerseNumbers ? text : (textWithoutVerseNumbers ?? text)
     }

@@ -160,8 +160,15 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate {
     }
     private let synth = AVSpeechSynthesizer()
     private let session = AVAudioSession.sharedInstance()
-    private var last: AVSpeechUtterance?
-    private var active = Set<ObjectIdentifier>()
+    private var local: ReadingBookmark?
+    private var localVoice: AVSpeechSynthesisVoice?
+    private var localSettings = SpeechPreferences()
+    private var currentPart = 0
+    private var currentCharacter = 0
+    private var nextPart = 0
+    private var queued: [ObjectIdentifier: (part: Int, start: Int)] = [:]
+    private var checkpointTimer: Timer?
+    private var remembersLocal: Bool { local?.chapter?.origin != nil }
     var isSample: Bool { readingTitle == nil }
     private var readingTitle: String?
     private override init() {
@@ -192,12 +199,22 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate {
             try startCloud(text, title: title, settings: settings, fromBeginning: fromBeginning, chapter: chapter)
             return nil
         }
-        let parts = Self.paragraphs(ElevenText.clean(text))
+        let saved = !fromBeginning && chapter?.origin != nil ? ReadingBookmark.load() : nil
+        let resume = saved.flatMap { item in
+            if let chapter, item.0.local, item.0.matches(chapter), item.0.uses(settings) { return item }
+            return nil
+        }
+        let parts = resume?.0.parts ?? Self.paragraphs(ElevenText.clean(text)).flatMap {
+            ElevenText.chunks($0, limit: 180)
+        }
         guard !parts.isEmpty else { throw ReaderError("Brak tekstu do przeczytania.") }
-        let identifier = settings.voiceID
+        let identifier = resume?.0.voice ?? settings.voiceID
         let groups = VoiceGroup.catalog(AVSpeechSynthesisVoice.speechVoices())
         let chosen = groups.lazy.flatMap(\.voices).first { $0.identifier == identifier }
         let fallback = chosen == nil && identifier != nil
+        if fallback && resume != nil {
+            throw ReaderError("Zapisany głos nie jest dostępny. Przywróć go lub wybierz „Czytaj od początku”.")
+        }
         guard let voice = chosen ?? VoiceGroup.automatic(in: groups) else {
             throw ReaderError("Brak polskiego głosu. Pobierz polski głos w ustawieniach mowy iPhone’a.")
         }
@@ -206,28 +223,68 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate {
             try session.setActive(true)
         } catch { throw ReaderError("Nie można teraz odtwarzać mowy. Spróbuj po zakończeniu innego odtwarzania.") }
         if fallback { settings.voiceID = nil }
-        let queue = parts.map { settings.utterance($0, voice: voice) }
-        last = queue.last
-        active = Set(queue.map(ObjectIdentifier.init))
+        let book = resume?.0 ?? ReadingBookmark(id: UUID(), title: title ?? "Próbka", parts: parts,
+                                               voice: voice.identifier, model: ReadingBookmark.localModel, chapter: chapter)
+        local = book
+        localVoice = voice
+        localSettings = settings
+        currentPart = resume?.1.index ?? 0
+        currentCharacter = resume?.1.character ?? 0
+        nextPart = currentPart
         readingTitle = title
+        if remembersLocal {
+            do {
+                if resume == nil { try book.save() }
+                try book.save(index: currentPart, seconds: 0, character: currentCharacter)
+            } catch {
+                finish()
+                throw ReaderError("Nie udało się zapisać miejsca czytania na iPhonie.")
+            }
+            checkpointTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+                self?.savePosition()
+            }
+        }
         state = .preparing
-        queue.forEach(synth.speak)
+        enqueue()
         return fallback ? "Poprzedni głos nie jest dostępny wśród polskich głosów. Teraz czyta \(voice.name)." : nil
     }
+
+    // Nawet dla Psalmów utrzymujemy tylko bieżącą wypowiedź i jedną następną.
+    private func enqueue() {
+        guard let local, let localVoice else { return }
+        while queued.count < 2, local.parts.indices.contains(nextPart) {
+            let part = local.parts[nextPart] as NSString
+            let offset = nextPart == currentPart ? currentCharacter : 0
+            let start = part.rangeOfComposedCharacterSequence(at: offset).location
+            let utterance = localSettings.utterance(part.substring(from: start), voice: localVoice)
+            queued[ObjectIdentifier(utterance)] = (nextPart, start)
+            nextPart += 1
+            synth.speak(utterance)
+        }
+    }
+
+    private func savePosition() {
+        guard remembersLocal else { return }
+        do { try local?.save(index: currentPart, seconds: 0, character: currentCharacter) }
+        catch { cloudError = "Nie udało się zapamiętać miejsca czytania na iPhonie." }
+    }
+
     private func startCloud(_ text: String, title: String?, settings: SpeechPreferences, fromBeginning: Bool, chapter: Reading?) throws {
         let parts = ElevenText.chunks(ElevenText.clean(text))
         guard !parts.isEmpty else { throw ReaderError("Brak tekstu do przeczytania.") }
-        let saved = title != nil && !fromBeginning ? ElevenBookmark.load() : nil
-        let book: ElevenBookmark
+        let saved = title != nil && !fromBeginning ? ReadingBookmark.load() : nil
+        let book: ReadingBookmark
         let index: Int
         let seconds: Double
-        if let (previous, cursor) = saved, previous.title == title, (previous.parts == parts || previous.parts.joined(separator: "\n\n") == text) {
+        if let (previous, cursor) = saved, !previous.local, previous.title == title,
+           previous.voice == settings.cloudVoice,
+           (chapter.map(previous.matches) == true || previous.parts == parts || previous.parts.joined(separator: "\n\n") == text) {
             book = previous
             index = cursor.index
             seconds = cursor.seconds
         } else {
             guard let voice = settings.cloudVoice else { throw ReaderError("Najpierw zapisz klucz i wybierz głos Eleven Labs w Ustawieniach.") }
-            book = ElevenBookmark(id: UUID(), title: title ?? "Próbka", parts: parts, voice: voice, model: ElevenNetwork.model, chapter: chapter)
+            book = ReadingBookmark(id: UUID(), title: title ?? "Próbka", parts: parts, voice: voice, model: ElevenNetwork.model, chapter: chapter)
             index = 0
             seconds = 0
         }
@@ -257,19 +314,36 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate {
         }
     }
     func pause() {
-        if let cloud, state == .speaking { cloud.pause(); if self.cloud != nil { state = .paused }; return }
-        guard state == .speaking, synth.pauseSpeaking(at: .immediate) else { return }
+        guard state == .speaking || state == .preparing else { return }
+        if let cloud {
+            cloud.pause()
+            if self.cloud != nil { state = .paused }
+            return
+        }
+        guard local != nil else { return }
+        savePosition()
         state = .paused
+        if !synth.pauseSpeaking(at: .immediate) {
+            queued.removeAll()
+            synth.stopSpeaking(at: .immediate)
+        }
     }
     func resume() {
         guard state == .paused else { return }
         do { try session.setActive(true) } catch { leave(); return }
         if let cloud {
-            do { try cloud.resume(); state = .speaking }
+            do { try cloud.resume(); state = cloud.hasStarted ? .speaking : .preparing }
             catch { cloudError = "Nie można wznowić odtwarzania."; leave() }
             return
         }
-        if synth.continueSpeaking() { state = .speaking }
+        if !queued.isEmpty, synth.continueSpeaking() { state = .speaking }
+        else {
+            queued.removeAll()
+            synth.stopSpeaking(at: .immediate)
+            nextPart = currentPart
+            state = .preparing
+            enqueue()
+        }
     }
     @objc func stop() { end(keep: false) }
     @objc func leave() { end(keep: true) }
@@ -281,20 +355,32 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate {
             finish()
             return
         }
-        guard last != nil else { return }
-        last = nil
-        active.removeAll()
+        guard local != nil else { return }
+        if keep { savePosition() }
+        else { forgetPosition() }
+        queued.removeAll()
         synth.stopSpeaking(at: .immediate)
         finish()
     }
+    private func forgetPosition() {
+        guard remembersLocal else { return }
+        do { try ReadingBookmark.clear() }
+        catch { cloudError = "Nie udało się usunąć zapisanego miejsca." }
+    }
     private func finish() {
-        last = nil
-        active.removeAll()
+        checkpointTimer?.invalidate()
+        checkpointTimer = nil
+        queued.removeAll()
+        local = nil
+        localVoice = nil
         readingTitle = nil
         try? session.setActive(false, options: .notifyOthersOnDeactivation)
         state = .idle
     }
-    @objc private func enteredBackground() { if readingTitle == nil { leave() } else { cloud?.checkpoint() } }
+    @objc private func enteredBackground() {
+        if readingTitle == nil { leave() }
+        else { cloud?.checkpoint(); savePosition() }
+    }
     private func updateNowPlaying() {
         let commands = MPRemoteCommandCenter.shared()
         commands.playCommand.isEnabled = readingTitle != nil && state == .paused
@@ -330,20 +416,33 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate {
         return .success
     }
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
-        if active.contains(ObjectIdentifier(utterance)), state == .preparing { state = .speaking }
+        guard let item = queued[ObjectIdentifier(utterance)] else { return }
+        currentPart = item.part
+        currentCharacter = item.start
+        if state == .preparing { state = .speaking }
+    }
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString range: NSRange,
+                           utterance: AVSpeechUtterance) {
+        guard let item = queued[ObjectIdentifier(utterance)], state == .speaking,
+              range.location >= 0, range.location < utterance.speechString.utf16.count else { return }
+        currentPart = item.part
+        currentCharacter = item.start + range.location
     }
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        active.remove(ObjectIdentifier(utterance))
-        if utterance === last { finish() }
+        guard let item = queued.removeValue(forKey: ObjectIdentifier(utterance)), let local else { return }
+        if item.part == local.parts.count - 1 {
+            forgetPosition()
+            finish()
+        } else { enqueue() }
     }
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        if active.contains(ObjectIdentifier(utterance)) { stop() }
+        if queued[ObjectIdentifier(utterance)] != nil { leave() }
     }
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didPause utterance: AVSpeechUtterance) {
-        if active.contains(ObjectIdentifier(utterance)), synth.isPaused { state = .paused }
+        if queued[ObjectIdentifier(utterance)] != nil, synth.isPaused { state = .paused }
     }
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didContinue utterance: AVSpeechUtterance) {
-        if active.contains(ObjectIdentifier(utterance)), !synth.isPaused { state = .speaking }
+        if queued[ObjectIdentifier(utterance)] != nil, !synth.isPaused { state = .speaking }
     }
     @objc private func interrupted(_ note: Notification) {
         if note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue { leave() }

@@ -23,6 +23,29 @@ final class VisualTests: XCTestCase {
         add(attachment)
     }
 
+    func testWylacznikPrzyDuzymTekscie() throws {
+        let control = app.buttons["wylacznik"]
+        reveal(control)
+        capture("Liturgia i czas")
+        control.tap()
+        let duration = app.sliders["Wstrzymaj odtwarzanie po"]
+        XCTAssertTrue(duration.waitForExistence(timeout: 5))
+        capture("Czas odczytu")
+        duration.adjust(toNormalizedSliderPosition: 1)
+        let custom = app.sliders["Własna liczba minut"]
+        XCTAssertTrue(custom.exists)
+        let toggle = app.switches["Odliczanie"]
+        toggle.tap()
+        capture("Własne minuty")
+        let reset = app.buttons["Ustaw od nowa"]
+        XCTAssertTrue(reset.exists)
+        reset.tap()
+        app.swipeUp()
+        capture("Zmiana czasu")
+        app.buttons["Zamknij"].tap()
+        XCTAssertTrue(control.label.contains("do "))
+    }
+
     private func reveal(_ element: XCUIElement) {
         let scroll = app.scrollViews.firstMatch
         for _ in 0..<6 {

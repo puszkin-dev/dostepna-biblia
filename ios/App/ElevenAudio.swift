@@ -125,7 +125,7 @@ final class ElevenAudio {
                 self.completeIfReady()
             }
         }
-        if !started {
+        if !started, pausedPosition == nil {
             started = true
             player.play()
             onStart?()
@@ -139,10 +139,15 @@ final class ElevenAudio {
         ended = true
         completeIfReady()
     }
-    private func completeIfReady() { if ended && pending == 0 && !closed { onEnd?() } }
+    private func completeIfReady() {
+        // Jeśli pauza zbiegła się z ostatnią ramką, nie uruchamiaj następnej części.
+        if ended && pending == 0 && !closed && pausedPosition == nil { onEnd?() }
+    }
     var position: Double {
         if let pausedPosition { return pausedPosition }
-        guard let render = player.lastRenderTime, let time = player.playerTime(forNodeTime: render),
+        // Przed pierwszą ramką węzeł nie jest jeszcze połączony z silnikiem.
+        // Odczyt jego zegara w tym stanie kończy proces w AVFAudio.
+        guard started, !closed, let render = player.lastRenderTime, let time = player.playerTime(forNodeTime: render),
               time.sampleRate > 0 else { return resumeTime }
         let rendered = resumeTime + max(0, Double(time.sampleTime) / time.sampleRate)
         return min(rendered, Double(decodedFrames) / time.sampleRate)
@@ -150,17 +155,27 @@ final class ElevenAudio {
     func pause() {
         // Po wstrzymaniu węzeł może już nie udostępniać zegara odtwarzania.
         pausedPosition = position
-        player.pause()
+        if started { player.pause() }
     }
     func resume() throws {
+        pausedPosition = nil
+        if ended && pending == 0 {
+            DispatchQueue.main.async { [weak self] in self?.completeIfReady() }
+            return
+        }
+        guard pending > 0 || started else { return }
         if !engine.isRunning { try engine.start() }
         player.play()
-        pausedPosition = nil
+        if !started {
+            started = true
+            onStart?()
+        }
     }
+    var hasStarted: Bool { started }
     func close() {
         guard !closed else { return }
         closed = true
-        player.stop()
+        if player.engine != nil { player.stop() }
         engine.stop()
         if let parser { AudioFileStreamClose(parser); self.parser = nil }
     }

@@ -4,6 +4,73 @@ import XCTest
 @available(iOS 27.0, *)
 @MainActor
 final class VoiceOverTests: XCTestCase {
+    func testWylacznikRegulacjeIWznowienieLiturgii() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(pl)", "-AppleLocale", "pl_PL", "-silnikEleven", "NO"]
+        let vo = XCUIDevice.shared.voiceOverService
+        let original = vo.isEnabled
+        if original { try vo.disable() }
+        defer {
+            if original && !vo.isEnabled { try? vo.enable() }
+            if !original && vo.isEnabled { try? vo.disable() }
+        }
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        app.launch()
+        app.buttons["wylacznik"].tap()
+        let duration = app.sliders["Wstrzymaj odtwarzanie po"]
+        duration.adjust(toNormalizedSliderPosition: 1)
+        try vo.enable()
+        duration.coordinate(withNormalizedOffset: center).tap()
+        let selected = try vo.currentSpeech().utterance
+        XCTAssertTrue(selected.contains("Inna liczba minut") && selected.contains("regulacja"), selected)
+        let custom = try vo.moveForward().utterance
+        XCTAssertTrue(custom.contains("Własna liczba minut") && custom.contains("20") && custom.contains("regulacja"), custom)
+        app.swipeUp()
+        let next = try vo.currentSpeech().utterance
+        XCTAssertTrue(next.contains("21"), next)
+        let field = try vo.moveForward().utterance
+        XCTAssertTrue(field.contains("21"), field)
+        let off = try vo.moveForward().utterance
+        XCTAssertTrue(off.contains("Odliczanie") && off.localizedCaseInsensitiveContains("przełącznik")
+                      && off.localizedCaseInsensitiveContains("wyłączone"), off)
+        app.coordinate(withNormalizedOffset: center).doubleTap()
+        let on = try vo.currentSpeech().utterance
+        XCTAssertEqual(app.switches["Odliczanie"].value as? String, "1")
+        print("Wyłącznik VO: \(selected); \(custom); \(next); \(field); \(off); \(on)")
+        XCTAssertTrue(on.localizedCaseInsensitiveContains("włączone"), on)
+        try vo.disable()
+        app.buttons["Zamknij"].tap()
+        XCTAssertTrue(app.buttons["wylacznik"].label.contains("do "))
+        let wheels = app.pickerWheels.allElementsBoundByIndex
+        wheels[2].adjust(toPickerWheelValue: "2026")
+        wheels[0].adjust(toPickerWheelValue: "listopad")
+        wheels[1].adjust(toPickerWheelValue: "29")
+        app.sliders["Część liturgii"].adjust(toNormalizedSliderPosition: 0.6)
+        app.buttons["Posłuchaj"].tap()
+        let pause = app.buttons["Wstrzymaj czytanie"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 35), app.debugDescription)
+        pause.tap()
+        app.terminate()
+        app.launch()
+        let last = app.buttons["ostatnieCzytanie"]
+        XCTAssertTrue(last.waitForExistence(timeout: 6))
+        try vo.enable()
+        last.coordinate(withNormalizedOffset: center).tap()
+        let speech = try vo.currentSpeech().utterance
+        XCTAssertTrue(speech.contains("Wznów ostatnie czytanie") && speech.contains("Psalm"), speech)
+        print("Powrót VO: \(speech)")
+        app.coordinate(withNormalizedOffset: center).doubleTap()
+        XCTAssertTrue(pause.waitForExistence(timeout: 8))
+        try vo.disable()
+        app.buttons["Zatrzymaj czytanie"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertFalse(last.exists)
+        XCTAssertEqual(app.sliders["Część liturgii"].value as? String, "Psalm")
+        XCTAssertTrue((app.pickerWheels["Wybierz dzień"].value as? String ?? "").hasPrefix("29"))
+        XCTAssertTrue((app.pickerWheels["Wybierz miesiąc"].value as? String ?? "").hasPrefix("listopad"))
+    }
+
     func testCalyListIFokusKsiazki() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -679,7 +746,8 @@ final class VoiceOverTests: XCTestCase {
                 app.sliders["Część liturgii"].adjust(toNormalizedSliderPosition: 0.6)
             }
             app.buttons["Czytaj"].tap()
-            XCTAssertTrue(app.buttons["Czytaj na głos"].waitForExistence(timeout: 40))
+            let action = tab == "Liturgia" ? "Czytaj na głos" : "Wznów czytanie"
+            XCTAssertTrue(app.buttons[action].waitForExistence(timeout: 40))
             XCTAssertFalse(pause.exists)
             if tab == "Liturgia" {
                 let psalm = try XCTUnwrap(app.textViews["tekstWyniku"].value as? String)

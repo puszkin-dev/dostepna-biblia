@@ -110,6 +110,68 @@ final class ReadingsTests: XCTestCase {
         }
     }
 
+    @MainActor func testUplywCzasuWTrakciePobierania() async throws {
+        final class Form: FormScreen {
+            var finished: (() -> Void)?
+            var autoplay: Bool?
+            override func openReading(listen: Bool = false) { autoplay = listen }
+            override func refresh() { finished?() }
+        }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let form = Form()
+        window.rootViewController = UINavigationController(rootViewController: form)
+        window.isHidden = false
+        window.layoutIfNeeded()
+        XCTAssertNotNil(form.view.window)
+        let timer = SleepTimer.shared
+        defer { window.isHidden = true; timer.set(nil) }
+        let done = expectation(description: "Wygaśnięcie podczas pobrania")
+        form.finished = { done.fulfill() }
+        timer.set(1)
+        form.loadReading(.listen, message: "Pobieranie") {
+            timer.expireIfNeeded(now: .now.advanced(by: .seconds(61)))
+            return Reading(name: "Psalm", text: "Tekst")
+        }
+        await fulfillment(of: [done], timeout: 3)
+        XCTAssertEqual(form.reading?.name, "Psalm")
+        XCTAssertEqual(form.autoplay, false)
+        XCTAssertNil(timer.minutes)
+    }
+
+    @MainActor func testWyborCzasuPodczasPobierania() async throws {
+        final class Form: FormScreen {
+            var autoplay: Bool?
+            override func configure() { addSleepTimer() }
+            override func openReading(listen: Bool = false) { autoplay = listen }
+        }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let form = Form()
+        window.rootViewController = UINavigationController(rootViewController: form)
+        window.isHidden = false
+        let timer = SleepTimer.shared
+        defer { window.isHidden = true; timer.set(nil) }
+        let sheet = SleepTimerScreen()
+        window.layoutIfNeeded()
+        XCTAssertNotNil(form.view.window)
+        let button = try XCTUnwrap(form.fields.arrangedSubviews.first { $0.accessibilityIdentifier == "wylacznik" } as? UIButton)
+        form.loadReading(.listen, message: "Pobieranie") {
+            Reading(name: "Psalm", text: "Tekst")
+        }
+        XCTAssertTrue(button.isEnabled)
+        form.present(sheet, animated: false)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(form.busy)
+        XCTAssertNil(form.autoplay)
+        timer.set(1)
+        timer.expireIfNeeded(now: .now.advanced(by: .seconds(61)))
+        sheet.dismiss(animated: false)
+        for _ in 0..<30 where form.busy { try await Task.sleep(nanoseconds: 100_000_000) }
+        XCTAssertFalse(form.busy)
+        XCTAssertEqual(form.autoplay, false)
+    }
+
     func testPlikTXT() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -269,11 +331,11 @@ final class ReadingsTests: XCTestCase {
         XCTAssertTrue(spoken.contains("40 dni.") && spoken.contains("12 osób."))
         XCTAssertEqual(reading.speechText(readVerseNumbers: true), reading.text)
         XCTAssertEqual(reading.verses.map(\.number), [1, 2])
-        let saved = ElevenBookmark(id: UUID(), title: reading.name, parts: [spoken], voice: "głos", model: ElevenNetwork.model, chapter: reading)
-        let restored = try JSONDecoder().decode(ElevenBookmark.self, from: JSONEncoder().encode(saved))
+        let saved = ReadingBookmark(id: UUID(), title: reading.name, parts: [spoken], voice: "głos", model: ElevenNetwork.model, chapter: reading)
+        let restored = try JSONDecoder().decode(ReadingBookmark.self, from: JSONEncoder().encode(saved))
         XCTAssertEqual(restored.chapter, reading)
         let older = #"{"id":"87F759C2-B46A-4CD6-B945-458A89EC0E9F","title":"Psalm","parts":["40 dni"],"voice":"głos","model":"eleven_v4"}"#
-        XCTAssertNil(try JSONDecoder().decode(ElevenBookmark.self, from: Data(older.utf8)).chapter)
+        XCTAssertNil(try JSONDecoder().decode(ReadingBookmark.self, from: Data(older.utf8)).chapter)
         let liturgy = Reading(name: "Psalm", text: "1 PSALM\n40 dni")
         XCTAssertEqual(liturgy.speechText(readVerseNumbers: false), liturgy.text)
     }
@@ -284,9 +346,9 @@ final class ReadingsTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let session = directory.appendingPathComponent("sesja.json")
         for title in ["Psalm", "Wyniki wyszukiwania - strona 1", "Wyniki wyszukiwania - strona 12", "Mt 26"] {
-            let book = ElevenBookmark(id: UUID(), title: title, parts: ["Tekst"], voice: "głos", model: ElevenNetwork.model)
+            let book = ReadingBookmark(id: UUID(), title: title, parts: ["Tekst"], voice: "głos", model: ElevenNetwork.model)
             try JSONEncoder().encode(book).write(to: session)
-            let restored = ElevenBookmark.load(from: directory)?.0.title
+            let restored = ReadingBookmark.load(from: directory)?.0.title
             XCTAssertEqual(restored, ["Psalm", "Mt 26"].contains(title) ? title : nil)
         }
     }
@@ -379,6 +441,21 @@ final class ReadingsTests: XCTestCase {
         task.cancel()
         do { _ = try await task.value; XCTFail("Zignorowano anulowanie.") }
         catch { XCTAssertTrue(error is CancellationError) }
+    }
+
+    @MainActor func testWierszeWersetowMiedzyRozdzialami() throws {
+        let verses = [Reading.Verse(number: 1, offset: 0, chapter: 1),
+                      Reading.Verse(number: 1, offset: 8, chapter: 2)]
+        let value = Reading(name: "List", text: "1 Łódź.\n1 Jesień.", verses: verses)
+        let list = VerseList(reading: value)
+        for (row, label) in ["Łódź.", "Jesień."].enumerated() {
+            let cell = list.tableView(list.tableView, cellForRowAt: IndexPath(row: row, section: 0))
+            let content = try XCTUnwrap(cell.contentConfiguration as? UIListContentConfiguration)
+            XCTAssertEqual(content.text, "Rozdział \(row + 1), werset 1")
+            XCTAssertEqual(content.secondaryText, label)
+        }
+        XCTAssertEqual(value.excerpt(.init(number: 12, offset: 7)), "")
+        XCTAssertEqual(value.excerpt(.init(number: 1, offset: Int.max)), "")
     }
 
     func testOstatniRozdzialRodzaju() async throws {

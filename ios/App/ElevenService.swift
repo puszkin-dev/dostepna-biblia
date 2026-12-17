@@ -164,12 +164,13 @@ enum ElevenText {
     }
 
     // Krótsza porcja ogranicza koszt przerwania i ilość dźwięku oczekującego na odsłuch.
-    static func chunks(_ text: String) -> [String] {
+    static func chunks(_ text: String, limit length: Int = 2000) -> [String] {
+        guard length > 0 else { return [] }
         let scalars = text.unicodeScalars
         var start = scalars.startIndex
         var result: [String] = []
         while start < scalars.endIndex {
-            let limit = scalars.index(start, offsetBy: 2000, limitedBy: scalars.endIndex) ?? scalars.endIndex
+            let limit = scalars.index(start, offsetBy: length, limitedBy: scalars.endIndex) ?? scalars.endIndex
             var end = limit
             if limit < scalars.endIndex {
                 let window = scalars[start..<limit]

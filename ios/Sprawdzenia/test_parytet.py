@@ -52,6 +52,10 @@ def test_kontrolki_wyboru_bez_menu() -> None:
     assert "showsMenuAsPrimaryAction" not in code
     assert 'class BookSlider: ChoiceSlider' in code
     assert 'BookSlider("Wybierz księgę")' in code
+    assert 'ChoiceSlider("Wstrzymaj odtwarzanie po")' in code
+    assert 'class MinuteSlider: UISlider' in code
+    assert 'let countdown = UISwitch()' in code
+    assert 'addSwitch(countdown, label: "Odliczanie")' in code
     for label in ("Część liturgii", "Co chcesz czytać",
                   "Wybierz rozdział", "Kategoria cytatu"):
         assert f'ChoiceSlider("{label}")' in code

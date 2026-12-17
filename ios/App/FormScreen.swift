@@ -54,7 +54,7 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
         let header = UIStackView(arrangedSubviews: [heading])
         header.alignment = .center
         header.spacing = 8
-        if !(self is ReadingSettings || self is SettingsScreen || self is AboutScreen || self is ReminderSettings) {
+        if !(self is ReadingSettings || self is SettingsScreen || self is AboutScreen || self is ReminderSettings || self is SleepTimerScreen) {
             var icon = UIButton.Configuration.gray()
             icon.image = UIImage(systemName: "textformat.size")
             icon.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 21, weight: .medium)
@@ -92,6 +92,17 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
 
     func configure() {}
     func refresh() {}
+    func bookmarkForResume() -> ReadingBookmark? {
+        guard let (saved, _) = ReadingBookmark.load() else { return nil }
+        guard saved.uses(SpeechPreferences()) else {
+            let alert = UIAlertController(title: "Wznów ostatnie czytanie",
+                message: "Wybierz w ustawieniach poprzedni silnik i głos, aby wznowić to czytanie.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            present(alert, animated: !UIAccessibility.isReduceMotionEnabled)
+            return nil
+        }
+        return saved
+    }
     func heading(_ text: String, in stack: UIStackView) {
         let label = UILabel()
         label.text = text
@@ -132,6 +143,7 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
         appearance.baseForegroundColor = primary ? BookStyle.onAccent : BookStyle.accent
         appearance.titleLineBreakMode = .byWordWrapping
         let symbols = ["Czytaj": "book", "Posłuchaj": "speaker.wave.2", "Losuj cytat": "quote.bubble", "Szukaj": "magnifyingglass",
+                       "Wyłącznik czasowy": "timer", "Wznów ostatnie czytanie": "play.circle",
                        "Zapisz do pliku tekstowego": "square.and.arrow.down"]
         appearance.title = title
         appearance.cornerStyle = .medium
@@ -153,10 +165,50 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
         return button
     }
 
+    func addSwitch(_ toggle: UISwitch, label text: String, changed: @escaping () -> Void) {
+        let label = UILabel()
+        label.text = text
+        label.numberOfLines = 0
+        label.font = .preferredFont(forTextStyle: .body)
+        label.adjustsFontForContentSizeCategory = true
+        label.isAccessibilityElement = false
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        toggle.setContentHuggingPriority(.required, for: .horizontal)
+        toggle.setContentCompressionResistancePriority(.required, for: .horizontal)
+        toggle.accessibilityLabel = label.text
+        toggle.addAction(UIAction { _ in changed() }, for: .valueChanged)
+        let row = UIStackView(arrangedSubviews: [label, toggle])
+        func arrangeRow(_ traits: UITraitCollection) {
+            let large = traits.preferredContentSizeCategory.isAccessibilityCategory
+            row.axis = large ? .vertical : .horizontal
+            row.alignment = large ? .leading : .center
+        }
+        arrangeRow(traitCollection)
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (screen: FormScreen, _: UITraitCollection) in
+            arrangeRow(screen.traitCollection)
+        }
+        row.spacing = 12
+        row.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
+        choices.addArrangedSubview(row)
+    }
+
     func addChoice(_ slider: ChoiceSlider, select: @escaping (Int) -> Void) {
         choices.addArrangedSubview(slider.caption)
         addControl(slider, to: choices)
         slider.onSelect = select
+    }
+
+    func addSleepTimer() {
+        let control = button("Wyłącznik czasowy") { [weak self] in self?.showSleepTimer() }
+        control.accessibilityIdentifier = "wylacznik"
+        sleepTimerButton = control
+        NotificationCenter.default.addObserver(self, selector: #selector(updateSleepButton), name: SleepTimer.changed, object: nil)
+        updateSleepButton()
+    }
+
+    private weak var sleepTimerButton: UIButton?
+    @objc private func updateSleepButton() {
+        sleepTimerButton?.configuration?.title = SleepTimer.shared.label
     }
 
     var visible: Bool {
@@ -166,7 +218,7 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
     func perform(_ message: String, retry: (() -> Void)? = nil, operation: @escaping () async throws -> Void) {
         guard !busy else { return }
         activity.startAnimating()
-        controls.forEach { $0.isEnabled = false }
+        for control in controls where control !== sleepTimerButton { control.isEnabled = false }
         status.text = message
         if visible { UIAccessibility.post(notification: .announcement, argument: message) }
         operationTask = Task {
@@ -175,7 +227,8 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
             catch {
                 let message = (error as? ReaderError)?.message ?? "Nie udało się pobrać tekstu. Sprawdź połączenie z internetem i spróbuj ponownie."
                 status.text = message
-                if visible {
+                await waitForSleepTimer()
+                if visible && !Task.isCancelled {
                     let alert = UIAlertController(title: "dostępna biblia", message: message, preferredStyle: .alert)
                     if let retry {
                         alert.addAction(UIAlertAction(title: "Spróbuj ponownie", style: .default) { _ in retry() })
@@ -191,8 +244,15 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
         }
     }
 
+    private func waitForSleepTimer() async {
+        if let sheet = presentedViewController as? SleepTimerScreen {
+            await sheet.waitForDismissal()
+        }
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        if presentedViewController is SleepTimerScreen { return }
         listeningRequest = UUID()
     }
 
@@ -209,12 +269,17 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
             return
         }
         let request = listeningRequest
+        let timer = SleepTimer.shared
+        timer.expireIfNeeded()
+        let expirations = timer.expirations
         perform(message) { [self] in
             let value = try await fetch()
+            await waitForSleepTimer()
             try Task.checkCancellation()
             // Spóźniona odpowiedź nie może włączyć mowy po zmianie karty lub wyboru.
             guard action == .save || request == listeningRequest else { return }
-            display(value, action: action)
+            timer.expireIfNeeded()
+            display(value, action: action == .listen && timer.expirations != expirations ? .read : action)
         }
     }
 
@@ -287,6 +352,8 @@ final class TextScreen: UIViewController {
     private let play = UIButton(type: .system)
     private let rewind = UIButton(type: .system)
     private let halt = UIButton(type: .system)
+    private let sleepButton = UIButton(type: .system)
+    private let expirationsAtOpening = SleepTimer.shared.expirations
     private var transportWidths: [NSLayoutConstraint] = []
     var onSave: (() -> Void)?
 
@@ -353,7 +420,8 @@ final class TextScreen: UIViewController {
         for (control, label, symbol, action) in [
             (play, "Czytaj na głos", "play.fill", #selector(toggleSpeech)),
             (rewind, "Czytaj od początku", "arrow.counterclockwise", #selector(startSpeech)),
-            (halt, "Zatrzymaj czytanie", "stop.fill", #selector(stopSpeech))
+            (halt, "Zatrzymaj czytanie", "stop.fill", #selector(stopSpeech)),
+            (sleepButton, "Wyłącznik czasowy", "timer", #selector(showSleepTimer))
         ] {
             var config = UIButton.Configuration.tinted()
             config.image = UIImage(systemName: symbol)
@@ -369,7 +437,11 @@ final class TextScreen: UIViewController {
             control.addTarget(self, action: action, for: .touchUpInside)
             playback.addArrangedSubview(control)
             control.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-            if control !== play { transportWidths.append(control.widthAnchor.constraint(equalToConstant: 46)) }
+            if control !== play && control !== sleepButton { transportWidths.append(control.widthAnchor.constraint(equalToConstant: 46)) }
+            if control === sleepButton {
+                control.widthAnchor.constraint(greaterThanOrEqualToConstant: 46).isActive = true
+                control.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+            }
         }
         NSLayoutConstraint.activate([
             playback.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
@@ -377,27 +449,36 @@ final class TextScreen: UIViewController {
             playback.topAnchor.constraint(equalTo: reminderDate == nil ? view.safeAreaLayoutGuide.topAnchor : dateHeading.bottomAnchor, constant: 4)
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(updatePlayback), name: SpeechReader.changed, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(updateSleepTimer), name: SleepTimer.changed, object: nil)
+        updateSleepTimer()
         playback.addInteraction(UILargeContentViewerInteraction())
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) {
             (screen: TextScreen, _: UITraitCollection) in screen.updatePlayback()
         }
         updatePlayback()
     }
+    @objc private func updateSleepTimer() {
+        sleepButton.accessibilityLabel = SleepTimer.shared.label
+        sleepButton.largeContentTitle = sleepButton.accessibilityLabel
+        let active = SleepTimer.shared.minutes != nil
+        sleepButton.configuration?.image = UIImage(systemName: active ? "timer.circle.fill" : "timer")
+        sleepButton.largeContentImage = sleepButton.configuration?.image
+    }
+
     @objc private func updatePlayback() {
         let state: SpeechReader.State = resumeOnOpen ? .preparing : SpeechReader.shared.state
         let label: String
         switch state {
         case .idle:
-            if SpeechPreferences().cloudSelected, let (book, _) = ElevenBookmark.load(), book.title == reading.name {
-                resumable = book.parts == ElevenText.chunks(ElevenText.clean(speechText)) || book.parts.joined(separator: "\n\n") == speechText
-            } else { resumable = false }
+            resumable = ReadingBookmark.load().map { $0.0.matches(reading) && $0.0.uses(SpeechPreferences()) } ?? false
             label = resumable ? "Wznów czytanie" : (reminderDate == nil ? "Czytaj na głos" : "Słuchaj")
         case .preparing: label = "Przygotowywanie mowy…"
         case .paused: label = "Wznów czytanie"
         case .speaking: label = "Wstrzymaj czytanie"
         }
         let showTransport = state != .idle || resumable
-        let largeControls = traitCollection.preferredContentSizeCategory.isAccessibilityCategory && showTransport
+        let largeControls = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ||
+            (showTransport && view.bounds.width < 390)
         transportWidths.forEach { $0.isActive = !largeControls && showTransport }
         playback.distribution = largeControls ? .fillEqually : .fill
         play.configuration?.title = largeControls ? nil : label
@@ -426,7 +507,7 @@ final class TextScreen: UIViewController {
     private func beginSpeech(fromBeginning: Bool) {
         do {
             if let message = try SpeechReader.shared.start(speechText, title: reading.name, fromBeginning: fromBeginning,
-                                                         chapter: reading.verses.isEmpty ? nil : reading) {
+                                                         chapter: reading) {
                 let alert = UIAlertController(title: "Zmieniono głos", message: message, preferredStyle: .alert)
                 alert.addAction(UIAlertAction(title: "OK", style: .default))
                 present(alert, animated: true)
@@ -439,7 +520,7 @@ final class TextScreen: UIViewController {
     }
     @objc private func stopSpeech() {
         if SpeechReader.shared.state == .idle && resumable {
-            do { try ElevenBookmark.clear(); updatePlayback() } catch {
+            do { try ReadingBookmark.clear(); updatePlayback() } catch {
                 let alert = UIAlertController(title: "Czytanie na głos", message: "Nie udało się usunąć zapisanego miejsca.", preferredStyle: .alert)
                 alert.addAction(UIAlertAction(title: "OK", style: .default))
                 present(alert, animated: true)
@@ -448,6 +529,7 @@ final class TextScreen: UIViewController {
     }
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        if presentedViewController is SleepTimerScreen { return }
         SpeechReader.shared.leave()
     }
 
@@ -455,7 +537,9 @@ final class TextScreen: UIViewController {
         super.viewDidAppear(animated)
         if resumeOnOpen {
             resumeOnOpen = false
-            if view.window?.windowScene?.activationState == .foregroundActive {
+            SleepTimer.shared.expireIfNeeded()
+            if view.window?.windowScene?.activationState == .foregroundActive,
+               expirationsAtOpening == SleepTimer.shared.expirations {
                 beginSpeech(fromBeginning: false)
             }
             updatePlayback()

@@ -8,4 +8,4 @@ Stan zadania: aktywne
 
 Specyfikacja: SPEC.md
 
-R-001–003 po próbach na iPhonie 17 Pro, Win116a/b/e. Etap ksiąg do zapisu na ios. Następnie integracja wyłącznika (rozpoczęte SleepTimer.swift i wpis projektu), pozycja lektury i regresja R-004–008. Kod na Windows i Macu, HEAD przed zmianą fc4eb28. Bez zmiany 1.0 (7).
+R-001–007 sprawdzone; etap wyłącznika i zapisu po Win116n (49 + 3 zaliczone na iPhonie 17 Pro). Ostatni krok w R-002/008: wyraźne wartości regulacji rozdziałów, powtórzenie odbioru i instalacja Release; bez zmiany 1.0 (7) ani ustawień konta Apple.

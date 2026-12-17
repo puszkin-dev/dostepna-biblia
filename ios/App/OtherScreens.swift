@@ -14,6 +14,7 @@ final class BibleScreen: FormScreen {
     private var chapterTask: Task<Void, Never>?
     private var loader: BookLoader?
     private var focusRequested = false
+    private var pendingResume: Reading?
     private var cancel = UIButton()
     private var read = UIButton(), listen = UIButton(), save = UIButton(), retry = UIButton()
 
@@ -44,12 +45,18 @@ final class BibleScreen: FormScreen {
         cancel = button("Anuluj pobieranie") { [weak self] in self?.cancelOperation() }
         read = button("Czytaj") { [weak self] in self?.load(.read) }
         listen = button("Posłuchaj") { [weak self] in self?.load(.listen) }
+        addSleepTimer()
         save = button("Zapisz do pliku tekstowego") { [weak self] in self?.load(.save) }
         retry = button("Pobierz listę rozdziałów ponownie") { [weak self] in self?.loadChapters() }
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        if let value = pendingResume {
+            pendingResume = nil
+            display(value, action: .listen)
+            return
+        }
         if chapters.isEmpty && chapterTask == nil { loadChapters() }
     }
     override func refresh() {
@@ -78,8 +85,23 @@ final class BibleScreen: FormScreen {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        if presentedViewController is SleepTimerScreen { return }
         focusRequested = false
-        if !cancel.isHidden { cancelOperation() }
+        if busy { cancelOperation() }
+    }
+
+    func restore(_ value: Reading, code: String, chapters numbers: [Int], selected: Int?) {
+        loadViewIfNeeded()
+        guard let index = Book.all.firstIndex(where: { $0.code == code }) else { return }
+        scope = 0
+        books = Book.all
+        selectedBook = index
+        cache[books[index]] = numbers
+        loadChapters()
+        selectedChapter = selected.flatMap { numbers.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+        // Zmiana karty kończy się asynchronicznie. Nie otwieraj czytnika poza oknem.
+        pendingResume = value
+        refresh()
     }
 
     private func loadChapters() {

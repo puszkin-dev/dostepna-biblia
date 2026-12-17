@@ -1,7 +1,8 @@
 import AVFoundation
 import Foundation
 
-struct ElevenBookmark: Codable {
+struct ReadingBookmark: Codable {
+    static let localModel = "AVSpeechSynthesizer"
     let id: UUID
     let title: String
     let parts: [String]
@@ -9,10 +10,26 @@ struct ElevenBookmark: Codable {
     let model: String
     // Starsze zapisane sesje mają tylko tekst do syntezy, bez oryginalnego rozdziału.
     var chapter: Reading? = nil
+    var local: Bool { model == Self.localModel }
+    var original: Reading { chapter ?? Reading(name: title, text: parts.joined(separator: "\n\n")) }
+
+    func matches(_ reading: Reading) -> Bool {
+        guard title == reading.name else { return false }
+        if let chapter { return chapter.text == reading.text }
+        return !local && (parts.joined(separator: "\n\n") == reading.text ||
+            parts == ElevenText.chunks(ElevenText.clean(reading.text)))
+    }
+
+    func uses(_ settings: SpeechPreferences) -> Bool {
+        if local { return !settings.cloudSelected && (settings.voiceID == nil || settings.voiceID == voice) }
+        return settings.cloudSelected && settings.cloudVoice == voice
+    }
+
     struct Cursor: Codable {
         let id: UUID
         let index: Int
         let seconds: Double
+        var character: Int?
     }
     private static func directory() throws -> URL {
         let manager = FileManager.default
@@ -24,19 +41,23 @@ struct ElevenBookmark: Codable {
         try url.setResourceValues(flags)
         return url
     }
-    static func load() -> (ElevenBookmark, Cursor)? {
+    static func load() -> (ReadingBookmark, Cursor)? {
         guard let dir = try? directory() else { return nil }
         return load(from: dir)
     }
-    static func load(from dir: URL) -> (ElevenBookmark, Cursor)? {
+    static func load(from dir: URL) -> (ReadingBookmark, Cursor)? {
         guard let data = try? Data(contentsOf: dir.appendingPathComponent("sesja.json")),
               let book = try? JSONDecoder().decode(Self.self, from: data),
-              book.model == ElevenNetwork.model, !book.parts.isEmpty,
+              book.local || book.model == ElevenNetwork.model,
+              !book.parts.isEmpty, book.parts.allSatisfy({ !$0.isEmpty }), !book.voice.isEmpty,
+              !book.title.isEmpty, book.chapter?.validForPlayback != false,
+              !book.local || book.chapter?.origin != nil,
               // Stare zestawienia zawierały wpisaną frazę; nie wznawiamy ich nawet z ustawień.
               !book.title.hasPrefix("Wyniki wyszukiwania - strona ") else { return nil }
         if let bytes = try? Data(contentsOf: dir.appendingPathComponent("miejsce.json")),
            let point = try? JSONDecoder().decode(Cursor.self, from: bytes),
-           point.id == book.id, book.parts.indices.contains(point.index), point.seconds.isFinite, point.seconds >= 0 {
+           point.id == book.id, book.parts.indices.contains(point.index), (0...86400).contains(point.seconds),
+           (0..<book.parts[point.index].utf16.count).contains(point.character ?? 0) {
             return (book, point)
         }
         return (book, Cursor(id: book.id, index: 0, seconds: 0))
@@ -45,8 +66,8 @@ struct ElevenBookmark: Codable {
         try JSONEncoder().encode(self).write(to: Self.directory().appendingPathComponent("sesja.json"),
                                               options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
-    func save(index: Int, seconds: Double) throws {
-        try JSONEncoder().encode(Cursor(id: id, index: index, seconds: seconds))
+    func save(index: Int, seconds: Double, character: Int? = nil) throws {
+        try JSONEncoder().encode(Cursor(id: id, index: index, seconds: seconds, character: character))
             .write(to: Self.directory().appendingPathComponent("miejsce.json"),
                    options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
@@ -183,7 +204,7 @@ final class ElevenTransfer: NSObject, URLSessionDataDelegate, @unchecked Sendabl
 }
 
 final class ElevenPlayback {
-    private let book: ElevenBookmark
+    private let book: ReadingBookmark
     private let remember: Bool
     private let settings: SpeechPreferences
     private let directory: URL
@@ -197,7 +218,7 @@ final class ElevenPlayback {
     var started: (() -> Void)?
     var finished: ((Error?) -> Void)?
 
-    init(book: ElevenBookmark, index: Int, seconds: Double, remember: Bool, settings: SpeechPreferences) throws {
+    init(book: ReadingBookmark, index: Int, seconds: Double, remember: Bool, settings: SpeechPreferences) throws {
         self.book = book
         self.index = index
         offset = seconds
@@ -292,6 +313,7 @@ final class ElevenPlayback {
     }
     func pause() { audio?.pause(); checkpoint() }
     func resume() throws { try audio?.resume() }
+    var hasStarted: Bool { audio?.hasStarted == true }
     private func fail(_ error: Error) {
         guard !stopped else { finished?(error); return }
         try? stop(keep: true)
@@ -309,7 +331,7 @@ final class ElevenPlayback {
         }
         if remember {
             if keep, book.parts.indices.contains(index) { try book.save(index: index, seconds: audio?.position ?? offset) }
-            else { try ElevenBookmark.clear() }
+            else { try ReadingBookmark.clear() }
         }
     }
 }
