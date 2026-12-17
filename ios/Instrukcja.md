@@ -18,13 +18,16 @@ Pobieranie długiej księgi może potrwać. Pod formularzem znajdziesz informacj
 
 Gdy źródło podaje numery wersetów, w czytniku działa przycisk „Przejdź do wersetu”. Otwiera listę numerów z początkiem tekstu. W całej księdze przy każdym wersecie podany jest również rozdział; wybranie wiersza przenosi do wskazanego miejsca bez ponownego pobierania. Wstępy bez numerowanych wersetów nie pokazują tego przycisku.
 
-**Posłuchaj.** Na kartach Liturgia i Czytaj Biblię pod „Czytaj” jest drugi przycisk, „Posłuchaj”. Otwiera wybrany tekst i od razu zaczyna czytać, bez drugiego stuknięcia. Samo „Czytaj” nadal otwiera tekst po cichu.
+**Czytaj lub posłuchaj.** Na kartach Liturgia i Czytaj Biblię wybierz jeden z dwóch przycisków:
+
+- „Czytaj” otwiera sam tekst, bez paska lektora. VoiceOver przechodzi prosto do początku tekstu, nawet jeśli wcześniej przerwano słuchanie. Nadal można zmienić wygląd, zapisać tekst i przejść do wybranego wersetu, jeśli jest spis wersetów.
+- „Posłuchaj” otwiera tekst i od razu uruchamia lektora. Jeżeli po otwarciu przez „Czytaj” wolisz słuchać, cofnij się i wybierz „Posłuchaj”. Nie trzeba ponownie wybierać daty, księgi ani rozdziału.
 
 **Numery wersetów i głosy.** W Ustawieniach pod głośnością jest przełącznik „Odczytuj numery wersetów”, domyślnie włączony. Wyłącz go, by lektor pominął oznaczenia wersetów w rozdziałach. Liczby w treści, tekst na ekranie, nawigacja i zapis do TXT nie zmieniają się. Wybór zostaje po ponownym otwarciu aplikacji. Gdy wracasz do innego silnika mowy, aplikacja pamięta wybrany w nim głos, o ile jest nadal dostępny.
 
-**Czytaj na głos.** Otwórz tekst, a następnie wybierz „Czytaj na głos” nad treścią. Ten sam przycisk pozwala wstrzymać mowę i wznowić ją od miejsca zatrzymania. Obok niego pojawiają się „Czytaj od początku” i „Zatrzymaj czytanie”. Liturgia, psalm, księga, rozdział, wstęp, cytat i rozdział otwarty z wyszukiwarki korzystają z tego samego czytnika. Przy głosach systemowych tekst jest pobierany z internetu, ale mowa powstaje na iPhonie. VoiceOver nie musi być włączony. Zmiana karty lub zamknięcie tekstu kończy odczyt; samo przejście na ekran początkowy nie zamyka czytnika. Po przerwaniu przez system lub odłączeniu aktywnych słuchawek aplikacja nie wznawia mowy samoczynnie na głośniku.
+**Sterowanie lektorem.** Nad tekstem możesz wstrzymać i wznowić mowę. Obok są „Czytaj od początku”, „Zatrzymaj czytanie” i wyłącznik czasowy. Po zakończeniu odczytu można ponownie wybrać „Posłuchaj”. Przy głosach systemowych tekst jest pobierany z internetu, ale mowa powstaje na iPhonie. VoiceOver nie musi być włączony. Zmiana karty lub zamknięcie tekstu kończy odczyt; samo przejście na ekran początkowy nie zamyka czytnika. Po przerwaniu przez system lub odłączeniu aktywnych słuchawek aplikacja nie wznawia mowy samoczynnie na głośniku.
 
-**Wyłącznik czasowy.** W Liturgii i na karcie Czytaj Biblię znajdziesz go pod „Posłuchaj”. W otwartym tekście służy do tego przycisk z zegarem obok sterowania lektorem. Na regulacji „Wstrzymaj odtwarzanie po” wybierz od 5 do 120 minut co 5 minut.
+**Wyłącznik czasowy.** W Liturgii i na karcie Czytaj Biblię znajdziesz go pod „Posłuchaj”. Podczas słuchania służy do tego przycisk z zegarem obok sterowania lektorem. Na regulacji „Wstrzymaj odtwarzanie po” wybierz od 5 do 120 minut co 5 minut.
 
 Chcesz inny czas? Z suwaka przesuń palcem raz w prawo do pola „Wpisz własną liczbę minut”. Stuknij dwukrotnie i wpisz samą liczbę, np. 1 to jedna minuta, 7 to siedem minut. Wpisany czas ma pierwszeństwo. Zmiana suwaka usuwa wpis. Jeśli zostawisz pole puste, obowiązuje czas z suwaka.
 
@@ -44,7 +47,7 @@ iPhone pamięta jedno miejsce z obu kart. Kolejna lektura zastępuje poprzedni z
 
 **Powrót do lektury Eleven Labs.** Do zapisanej pozycji nagrania możesz wrócić także przez „Wznów ostatnie czytanie Eleven Labs” w Ustawieniach. Nie musisz na nowo wyszukiwać rozdziału. Zapamiętane są głos i miejsce lektury. „Czytaj od początku” zaczyna od pierwszego fragmentu; „Zatrzymaj czytanie” usuwa miejsce wznowienia, ale nie gotowe nagrania. Zapisany dźwięk jest w pamięci podręcznej, którą system może opróżnić. Do brakujących fragmentów potrzebny jest internet i klucz z uprawnieniami do syntezy. Ich wygenerowanie może zużyć kredyty, zwłaszcza przy słuchaniu całej księgi. Przerwane zlecenie nie jest ponawiane automatycznie; dostawca może rozliczyć już rozpoczętą generację.
 
-**Losuj cytat.** Suwakiem wybierz kategorię i użyj przycisku „Losuj cytat”. Wróć z tekstu przyciskiem systemowym lub gestem cofnięcia. „Losuj ponownie” zachowuje kategorię, „Powrót” przywraca jej wybór.
+**Losuj cytat.** Suwakiem wybierz kategorię i użyj przycisku „Losuj cytat”. Nad cytatem jest „Posłuchaj”. Lektor nie ruszy sam. Wróć z tekstu przyciskiem systemowym lub gestem cofnięcia. „Losuj ponownie” zachowuje kategorię, „Powrót” przywraca jej wybór.
 
 **Wyszukaj.** Wpisz słowo lub frazę, po czym wybierz „Szukaj” na ekranie albo na klawiaturze. Każde trafienie ma nagłówek z księgą i rozdziałem, krótki fragment, a pod nim dwa przyciski. „Czytaj cały rozdział” otwiera cały rozdział bez uruchamiania lektora, a „Posłuchaj całego rozdziału” od razu go odczytuje wybranym głosem. Po cofnięciu wrócisz do tego samego wyniku. Kilka różnych fragmentów może prowadzić do jednego rozdziału. Jeśli serwis nie poda prawidłowego odnośnika, możesz nadal przeczytać znaleziony fragment.
 
@@ -56,7 +59,7 @@ Fragmenty przeglądasz bezpośrednio na liście. Wróć do formularza wyszukiwan
 
 W karcie **Ustawienia** otwórz **Przypomnienie o liturgii**. Przełącznik jest początkowo wyłączony. Dopiero jego włączenie powoduje pytanie iPhone’a o zgodę. Możesz osobno ustawić godzinę i minutę — VoiceOver zmienia każdą wartość przesunięciem w górę lub w dół. Zmiana godziny zastępuje poprzednią, a wyłączenie usuwa przypomnienie. Jeśli odmówisz zgody, możesz później użyć przycisku „Otwórz ustawienia powiadomień”.
 
-iPhone sam przypomina według swojego czasu lokalnego, również bez internetu. Aktywny tryb skupienia może odroczyć pokazanie banera. Stuknięcie otwiera pełną liturgię **dnia otwarcia**, nie dnia dostarczenia. Jeśli jej tekst zachował się na telefonie, nie potrzeba połączenia; w przeciwnym razie aplikacja pobiera czytania. Przy błędzie wybierz „Spróbuj ponownie”. Nagłówek podaje datę, a przycisk „Słuchaj” uruchamia mowę wyłącznie na żądanie.
+iPhone sam przypomina według swojego czasu lokalnego, również bez internetu. Aktywny tryb skupienia może odroczyć pokazanie banera. Stuknięcie otwiera pełną liturgię **dnia otwarcia**, nie dnia dostarczenia. Jeśli jej tekst zachował się na telefonie, nie potrzeba połączenia; w przeciwnym razie aplikacja pobiera czytania. Przy błędzie wybierz „Spróbuj ponownie”. VoiceOver odczyta datę. Przesuń palcem raz w prawo do przycisku „Posłuchaj” lub drugi raz, żeby przejść do tekstu. Lektor nie włączy się bez Twojej decyzji.
 
 ## Kompilacja i dystrybucja
 

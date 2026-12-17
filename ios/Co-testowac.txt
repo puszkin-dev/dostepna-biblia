@@ -1,15 +1,13 @@
-Wybór ksiąg i rozdziałów, wyłącznik czasowy i powrót do lektury
+Czytaj albo posłuchaj
 
-1. Na karcie „Czytaj Biblię” wybierz np. List Judy. Przy zmianie księgi VoiceOver powinien pozostać na jej nazwie. Stuknij dwukrotnie, aby przejść do rozdziałów. Sprawdź, czy przesuwając palcem w górę, słyszysz kolejno „Całość”, „Wstęp” i „Rozdział 1”, a w dół wracasz w odwrotnej kolejności.
+1. W Liturgii wybierz psalm i naciśnij „Czytaj”. VoiceOver powinien przejść od razu do tekstu. Nie powinno być przycisku „Czytaj na głos” ani paska lektora.
 
-2. Wybierz „Całość”. Wypróbuj „Czytaj”, „Posłuchaj” i „Zapisz do pliku tekstowego”. W Księdze Rut sprawdź, czy w jednym pliku jest wstęp i wszystkie cztery rozdziały. Na liście wersetów sprawdź, czy słyszysz też numer rozdziału.
+2. Cofnij się i wybierz „Posłuchaj”. Ten sam psalm powinien od razu zabrzmieć. Sprawdź pauzę, wznowienie, czytanie od początku, wyłącznik czasowy i zatrzymanie.
 
-3. Podczas słuchania otwórz „Wyłącznik czasowy”. Suwak zaczyna się od 5 minut i zmienia czas co 5 aż do 120. Przesuń palcem raz w prawo do pola „Wpisz własną liczbę minut”. Wpisz 1, włącz „Odliczanie” i zamknij okno. Po minucie lektor powinien zrobić pauzę, a VoiceOver nadal działać. Sprawdź też wpisanie 7 minut, zmianę suwakiem, „Ustaw od nowa” i wyłączenie. Obie karty powinny pokazywać tę samą godzinę końca.
+3. W karcie „Czytaj Biblię” posłuchaj kawałka rozdziału. Cofnij się bez zatrzymywania i wybierz „Czytaj”. Sprawdź, czy zamiast przycisku wznowienia masz od razu tekst. Przejdź do wersetu. Upewnij się, że nadal możesz zmienić wielkość liter i zapisać tekst. Wróć i sprawdź, czy „Posłuchaj” pamięta miejsce przerwania.
 
-4. Zrób pauzę w trakcie słuchania księgi. Zamknij aplikację i otwórz ponownie. Lektor nie powinien sam ruszyć. W Liturgii znajdź „Wznów ostatnie czytanie” z tytułem. Sprawdź, czy wracasz do właściwego miejsca. Powtórz z psalmem z innego dnia. Po „Zatrzymaj czytanie” przycisk wznowienia powinien zniknąć.
+4. Wyszukaj „Judasz”. Porównaj „Czytaj cały rozdział” i „Posłuchaj całego rozdziału”. Po cofnięciu VoiceOver powinien wrócić do wybranego wyniku.
 
-5. Otwórz Księgę Nehemiasza oraz drugie księgi Królewską, Kronik i Samuela. Przy każdej sprawdź „Całość”, „Wstęp” i „Rozdział 1”. Wstęp jest wspólny z poprzednią księgą, ale rozdział 1 musi już należeć do wybranej księgi.
+5. Otwórz przypomnienie o liturgii. Najpierw powinna być data, potem „Posłuchaj”, a następnie tekst. Wylosuj też cytat. W obu przypadkach lektor ma ruszyć dopiero po naciśnięciu „Posłuchaj”.
 
-6. W Drugiej Księdze Samuela przejdź z rozdziału 15 do 16, a u Jeremiasza z 42 do 43. Sprawdź, czy możesz otworzyć każdy osobno i czy początek kolejnego rozdziału nie powtarza się na końcu poprzedniego. W Lamentacjach 1 sprawdź przejście do wersetu 12, a w Księdze Rodzaju 50 do wersetu 26.
-
-Do prób wystarczy głos iPhone’a. W Eleven Labs dłuższa lektura może zużyć sporo kredytów.
+Do prób wystarczy głos iPhone’a.

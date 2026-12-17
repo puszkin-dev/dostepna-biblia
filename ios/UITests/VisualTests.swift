@@ -326,15 +326,26 @@ final class VisualTests: XCTestCase {
     }
 
     func testWygladCzytnikaPodczasMowy() throws {
+        app.terminate()
+        app.launchArguments += ["-silnikEleven", "NO"]
+        app.launch()
         let read = app.buttons["Czytaj"]
         reveal(read)
         read.tap()
         let text = app.textViews["tekstWyniku"]
         XCTAssertTrue(text.waitForExistence(timeout: 35))
-        app.buttons["Czytaj na głos"].tap()
+        capture("Tekst bez sterowania")
+        XCTAssertFalse(app.buttons["Posłuchaj"].exists)
+        XCTAssertFalse(app.buttons["Wyłącznik czasowy"].exists)
+        let readingTop = text.frame.minY
+        try app.performAccessibilityAudit(for: [.contrast, .dynamicType, .textClipped])
+        app.navigationBars.buttons.firstMatch.tap()
+        let listen = app.buttons["Posłuchaj"]
+        listen.tap()
         let pause = app.buttons["Wstrzymaj czytanie"]
         XCTAssertTrue(pause.waitForExistence(timeout: 8))
         capture("16-mowa-w-czytniku")
+        XCTAssertLessThan(readingTop, text.frame.minY)
         XCTAssertGreaterThanOrEqual(text.frame.height, 44)
         XCTAssertLessThanOrEqual(pause.frame.maxY, text.frame.minY)
         XCTAssertTrue(app.buttons["Zatrzymaj czytanie"].isHittable)

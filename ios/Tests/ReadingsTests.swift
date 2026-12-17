@@ -4,6 +4,30 @@ import UIKit
 @testable import DostepnaBiblia
 
 final class ReadingsTests: XCTestCase {
+    @MainActor func testTekstBezOdtwarzaczaICytatNaZadanie() throws {
+        let value = Reading(name: "Psalm", text: "Psalm\n\nTreść psalmu")
+        for mode in [TextScreen.Mode.text, .onDemand] {
+            let reader = TextScreen(reading: value, mode: mode)
+            reader.loadViewIfNeeded()
+            reader.beginAppearanceTransition(true, animated: false)
+            reader.endAppearanceTransition()
+            reader.view.layoutIfNeeded()
+            let text = try XCTUnwrap(reader.view.subviews.compactMap { $0 as? UITextView }.first)
+            XCTAssertEqual(text.text, value.text)
+            let player = reader.view.subviews.compactMap { $0 as? UIStackView }.first
+            if mode == .text {
+                XCTAssertNil(player)
+                XCTAssertEqual(text.frame.minY, reader.view.safeAreaLayoutGuide.layoutFrame.minY, accuracy: 1)
+            } else {
+                let actions = try XCTUnwrap(player).arrangedSubviews.filter { !$0.isHidden }
+                XCTAssertEqual(actions.compactMap(\.accessibilityLabel), ["Posłuchaj"])
+            }
+            XCTAssertEqual(SpeechReader.shared.state, .idle)
+            reader.beginAppearanceTransition(false, animated: false)
+            reader.endAppearanceTransition()
+        }
+    }
+
     @MainActor func testWczorajszePrzypomnienieZInnejKartyOtwieraDzisiaj() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0.delegate as? BibleScene }.first)
         let tabs = try XCTUnwrap(scene.window?.rootViewController as? BibleTabs)
@@ -22,15 +46,31 @@ final class ReadingsTests: XCTestCase {
         let reading = Reading(name: "\(today.iso) - Cała liturgia", text: today.title + "\n\nPsalm i Ewangelia")
         try JSONEncoder().encode(reading).write(to: url, options: .atomic)
         tabs.selectedIndex = 3
+        // Przypomnienie przychodzi już na karcie Wyszukaj, nie w środku animacji jej otwarcia.
+        let search = try XCTUnwrap(tabs.selectedViewController)
+        for _ in 0..<50 where search.viewIfLoaded?.window == nil || navigation.viewIfLoaded?.window != nil || tabs.transitionCoordinator != nil {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertNotNil(search.viewIfLoaded?.window)
+        XCTAssertNil(navigation.viewIfLoaded?.window)
         let yesterday = try XCTUnwrap(ReadingDate.calendar.date(byAdding: .day, value: -1, to: Date()))
         scene.openDailyLiturgy(deliveredAt: yesterday)
-        for _ in 0..<50 where !(navigation.topViewController is TextScreen) {
+        for _ in 0..<50 where !(navigation.topViewController is TextScreen) || navigation.transitionCoordinator != nil {
             try await Task.sleep(nanoseconds: 100_000_000)
         }
         XCTAssertEqual(tabs.selectedIndex, 0)
         let reader = try XCTUnwrap(navigation.topViewController as? TextScreen)
-        XCTAssertEqual(reader.reminderDate, today)
-        XCTAssertFalse(reader.resumeOnOpen)
+        reader.loadViewIfNeeded()
+        let elements = try XCTUnwrap(reader.view.accessibilityElements as? [UIView])
+        XCTAssertEqual(elements.count, 3)
+        let heading = try XCTUnwrap(elements.first as? UILabel)
+        XCTAssertTrue(heading.accessibilityTraits.contains(.header))
+        XCTAssertEqual(heading.text, today.title)
+        let player = try XCTUnwrap(elements.dropFirst().first as? UIStackView)
+        XCTAssertEqual(player.arrangedSubviews.filter { !$0.isHidden }.compactMap(\.accessibilityLabel), ["Posłuchaj"])
+        let text = try XCTUnwrap(elements.last as? UITextView)
+        XCTAssertEqual(text.text, "Psalm i Ewangelia")
+        XCTAssertEqual(SpeechReader.shared.state, .idle)
         scene.openDailyLiturgy(deliveredAt: yesterday)
         XCTAssertTrue(reader === navigation.topViewController)
     }
@@ -113,8 +153,8 @@ final class ReadingsTests: XCTestCase {
     @MainActor func testUplywCzasuWTrakciePobierania() async throws {
         final class Form: FormScreen {
             var finished: (() -> Void)?
-            var autoplay: Bool?
-            override func openReading(listen: Bool = false) { autoplay = listen }
+            var opened: TextScreen.Mode?
+            override func openReading(_ mode: TextScreen.Mode) { opened = mode }
             override func refresh() { finished?() }
         }
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -135,15 +175,15 @@ final class ReadingsTests: XCTestCase {
         }
         await fulfillment(of: [done], timeout: 3)
         XCTAssertEqual(form.reading?.name, "Psalm")
-        XCTAssertEqual(form.autoplay, false)
+        XCTAssertEqual(form.opened, .onDemand)
         XCTAssertNil(timer.minutes)
     }
 
     @MainActor func testWyborCzasuPodczasPobierania() async throws {
         final class Form: FormScreen {
-            var autoplay: Bool?
+            var opened: TextScreen.Mode?
             override func configure() { addSleepTimer() }
-            override func openReading(listen: Bool = false) { autoplay = listen }
+            override func openReading(_ mode: TextScreen.Mode) { opened = mode }
         }
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -163,13 +203,13 @@ final class ReadingsTests: XCTestCase {
         form.present(sheet, animated: false)
         try await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertTrue(form.busy)
-        XCTAssertNil(form.autoplay)
+        XCTAssertNil(form.opened)
         timer.set(1)
         timer.expireIfNeeded(now: .now.advanced(by: .seconds(61)))
         sheet.dismiss(animated: false)
         for _ in 0..<30 where form.busy { try await Task.sleep(nanoseconds: 100_000_000) }
         XCTAssertFalse(form.busy)
-        XCTAssertEqual(form.autoplay, false)
+        XCTAssertEqual(form.opened, .onDemand)
     }
 
     func testPlikTXT() throws {

@@ -1,7 +1,7 @@
 import UIKit
 import UniformTypeIdentifiers
 
-enum ReadingAction { case read, listen, save }
+enum ReadingAction { case read, listen, offerListening, save }
 
 /// Wspólne zachowanie kart: pobieranie, ogłaszanie stanu i zapis przez systemową aplikację Pliki.
 class FormScreen: UIViewController, UIDocumentPickerDelegate {
@@ -279,7 +279,8 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
             // Spóźniona odpowiedź nie może włączyć mowy po zmianie karty lub wyboru.
             guard action == .save || request == listeningRequest else { return }
             timer.expireIfNeeded()
-            display(value, action: action == .listen && timer.expirations != expirations ? .read : action)
+            // Wyłącznik blokuje automatyczny start, nie późniejszą decyzję o słuchaniu.
+            display(value, action: action == .listen && timer.expirations != expirations ? .offerListening : action)
         }
     }
 
@@ -290,16 +291,16 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
         switch action {
         case .save: export(value)
         case .read: openReading()
+        case .offerListening: openReading(.onDemand)
         case .listen:
             guard view.window?.windowScene?.activationState == .foregroundActive else { return }
-            openReading(listen: true)
+            openReading(.listen)
         }
     }
 
-    func openReading(listen: Bool = false) {
+    func openReading(_ mode: TextScreen.Mode = .text) {
         guard let reading else { return }
-        let reader = TextScreen(reading: reading)
-        reader.resumeOnOpen = listen
+        let reader = TextScreen(reading: reading, mode: mode)
         reader.onSave = { [weak self] in self?.export(reading) }
         navigationController?.pushViewController(reader, animated: !UIAccessibility.isReduceMotionEnabled)
     }
@@ -339,14 +340,22 @@ class FormScreen: UIViewController, UIDocumentPickerDelegate {
 }
 
 final class TextScreen: UIViewController {
+    enum Mode: Equatable {
+        case text, listen, onDemand, reminder(ReadingDate)
+    }
+
+    private let mode: Mode
     private let reading: Reading
     private var speechText: String { reading.speechText(readVerseNumbers: SpeechPreferences().readVerseNumbers) }
     private let textView = UITextView()
-    var resumeOnOpen = false
-    var reminderDate: ReadingDate?
+    private var reminderDate: ReadingDate? {
+        if case .reminder(let date) = mode { return date }
+        return nil
+    }
     private let dateHeading = UILabel()
     private var resumable = false
     private var firstOpen = true
+    private var requestedPlayback = false
     private var destination: Reading.Verse?
     private let playback = UIStackView()
     private let play = UIButton(type: .system)
@@ -357,8 +366,9 @@ final class TextScreen: UIViewController {
     private var transportWidths: [NSLayoutConstraint] = []
     var onSave: (() -> Void)?
 
-    init(reading: Reading) {
+    init(reading: Reading, mode: Mode) {
         self.reading = reading
+        self.mode = mode
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { nil }
@@ -393,6 +403,7 @@ final class TextScreen: UIViewController {
             dateHeading.font = .preferredFont(forTextStyle: .headline)
             dateHeading.adjustsFontForContentSizeCategory = true
             dateHeading.numberOfLines = 0
+            dateHeading.isAccessibilityElement = true
             dateHeading.accessibilityTraits.insert(.header)
             dateHeading.accessibilityIdentifier = "dataPrzypomnienia"
             dateHeading.translatesAutoresizingMaskIntoConstraints = false
@@ -403,12 +414,15 @@ final class TextScreen: UIViewController {
                 dateHeading.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4)
             ])
         }
-        configurePlayback()
-        if reminderDate != nil { view.accessibilityElements = [dateHeading, playback, textView] }
+        if mode != .text {
+            configurePlayback()
+            if reminderDate != nil { view.accessibilityElements = [dateHeading, playback, textView] }
+        }
         NSLayoutConstraint.activate([
             textView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             textView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            textView.topAnchor.constraint(equalTo: playback.bottomAnchor, constant: 4),
+            textView.topAnchor.constraint(equalTo: mode == .text ? view.safeAreaLayoutGuide.topAnchor : playback.bottomAnchor,
+                                          constant: mode == .text ? 0 : 4),
             textView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor)
         ])
     }
@@ -418,7 +432,7 @@ final class TextScreen: UIViewController {
         playback.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(playback)
         for (control, label, symbol, action) in [
-            (play, "Czytaj na głos", "play.fill", #selector(toggleSpeech)),
+            (play, "Posłuchaj", "play.fill", #selector(toggleSpeech)),
             (rewind, "Czytaj od początku", "arrow.counterclockwise", #selector(startSpeech)),
             (halt, "Zatrzymaj czytanie", "stop.fill", #selector(stopSpeech)),
             (sleepButton, "Wyłącznik czasowy", "timer", #selector(showSleepTimer))
@@ -439,7 +453,10 @@ final class TextScreen: UIViewController {
             control.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
             if control !== play && control !== sleepButton { transportWidths.append(control.widthAnchor.constraint(equalToConstant: 46)) }
             if control === sleepButton {
-                control.widthAnchor.constraint(greaterThanOrEqualToConstant: 46).isActive = true
+                // UIStackView musi móc zwinąć zegar do zera przed włączeniem lektora.
+                let width = control.widthAnchor.constraint(greaterThanOrEqualToConstant: 46)
+                width.priority = UILayoutPriority(999)
+                width.isActive = true
                 control.setContentHuggingPriority(.defaultHigh, for: .horizontal)
             }
         }
@@ -466,17 +483,20 @@ final class TextScreen: UIViewController {
     }
 
     @objc private func updatePlayback() {
-        let state: SpeechReader.State = resumeOnOpen ? .preparing : SpeechReader.shared.state
+        let state: SpeechReader.State = firstOpen && mode == .listen ? .preparing : SpeechReader.shared.state
         let label: String
         switch state {
         case .idle:
-            resumable = ReadingBookmark.load().map { $0.0.matches(reading) && $0.0.uses(SpeechPreferences()) } ?? false
-            label = resumable ? "Wznów czytanie" : (reminderDate == nil ? "Czytaj na głos" : "Słuchaj")
+            resumable = requestedPlayback && ReadingBookmark.load().map {
+                $0.0.matches(reading) && $0.0.uses(SpeechPreferences())
+            } == true
+            label = resumable ? "Wznów czytanie" : "Posłuchaj"
         case .preparing: label = "Przygotowywanie mowy…"
         case .paused: label = "Wznów czytanie"
         case .speaking: label = "Wstrzymaj czytanie"
         }
         let showTransport = state != .idle || resumable
+        sleepButton.isHidden = mode != .listen && !showTransport
         let largeControls = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ||
             (showTransport && view.bounds.width < 390)
         transportWidths.forEach { $0.isActive = !largeControls && showTransport }
@@ -505,6 +525,7 @@ final class TextScreen: UIViewController {
     }
     @objc private func startSpeech() { beginSpeech(fromBeginning: true) }
     private func beginSpeech(fromBeginning: Bool) {
+        requestedPlayback = true
         do {
             if let message = try SpeechReader.shared.start(speechText, title: reading.name, fromBeginning: fromBeginning,
                                                          chapter: reading) {
@@ -529,14 +550,15 @@ final class TextScreen: UIViewController {
     }
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        if presentedViewController is SleepTimerScreen { return }
+        if mode == .text || presentedViewController is SleepTimerScreen { return }
         SpeechReader.shared.leave()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if resumeOnOpen {
-            resumeOnOpen = false
+        let opening = firstOpen
+        firstOpen = false
+        if opening && mode == .listen {
             SleepTimer.shared.expireIfNeeded()
             if view.window?.windowScene?.activationState == .foregroundActive,
                expirationsAtOpening == SleepTimer.shared.expirations {
@@ -550,11 +572,15 @@ final class TextScreen: UIViewController {
             textView.scrollRangeToVisible(textView.selectedRange)
             UIAccessibility.post(notification: .screenChanged, argument: textView)
             UIAccessibility.post(notification: .announcement, argument: destination.label + ". " + reading.excerpt(destination))
-        } else if firstOpen {
-            firstOpen = false
+        } else if opening {
             textView.scrollRangeToVisible(NSRange(location: 0, length: 0))
             if presentedViewController == nil {
-                let focus: UIView = reminderDate != nil ? dateHeading : (play.isEnabled ? play : halt)
+                let focus: UIView
+                switch mode {
+                case .text: focus = textView
+                case .reminder: focus = dateHeading
+                case .onDemand, .listen: focus = play.isEnabled ? play : halt
+                }
                 UIAccessibility.post(notification: .screenChanged, argument: focus)
             }
         }

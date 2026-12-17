@@ -4,6 +4,38 @@ import XCTest
 @available(iOS 27.0, *)
 @MainActor
 final class VoiceOverTests: XCTestCase {
+    private func returnFromReader(_ app: XCUIApplication) {
+        let banner = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            .descendants(matching: .any)["NotificationShortLookView"]
+        if banner.exists {
+            let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: banner)
+            XCTAssertEqual(XCTWaiter.wait(for: [hidden], timeout: 18), .completed)
+        }
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        app.navigationBars.buttons.firstMatch.coordinate(withNormalizedOffset: center).tap()
+        XCTAssertFalse(banner.exists, "Powiadomienie zasłoniło przycisk powrotu.")
+        app.coordinate(withNormalizedOffset: center).doubleTap()
+    }
+
+    /// Odczytujemy pierwszą wypowiedź po otwarciu, bez dotykania treści i bez gestu w prawo.
+    private func checkTextFocus(_ app: XCUIApplication, _ voice: XCUIVoiceOverService) throws {
+        let text = app.textViews["tekstWyniku"]
+        XCTAssertTrue(text.waitForExistence(timeout: 40))
+        let content = try XCTUnwrap(text.value as? String)
+        let title = try XCTUnwrap(content.split(separator: "\n").first)
+        let beginning = String(title.prefix(12))
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (try? voice.currentSpeech().utterance.localizedCaseInsensitiveContains(beginning)) == true
+        }, object: nil)
+        let outcome = XCTWaiter.wait(for: [focused], timeout: 5)
+        let speech = try voice.currentSpeech().utterance
+        print("Początek bez gestu: \(speech.prefix(90))")
+        XCTAssertEqual(outcome, .completed, "Oczekiwano: \(beginning). Odczytano: \(speech.prefix(100))")
+        for label in ["Czytaj na głos", "Posłuchaj", "Wznów czytanie", "Wyłącznik czasowy", "Wstrzymaj czytanie"] {
+            XCTAssertFalse(app.buttons[label].exists, label)
+        }
+    }
+
     func testWylacznikRegulacjeIWznowienieLiturgii() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -208,7 +240,8 @@ final class VoiceOverTests: XCTestCase {
         let value = try XCTUnwrap(text.value as? String)
         XCTAssertTrue(value.contains("List Judy — wstęp"))
         XCTAssertTrue(value.contains("List Judy — rozdział 1"))
-        XCTAssertTrue(app.buttons["Czytaj na głos"].exists)
+        XCTAssertFalse(app.buttons["Czytaj na głos"].exists)
+        XCTAssertFalse(app.buttons["Posłuchaj"].exists)
         app.buttons["Przejdź do wersetu"].tap()
         XCTAssertTrue(app.staticTexts["Rozdział 1, werset 1"].waitForExistence(timeout: 5))
         app.tables.cells.firstMatch.tap()
@@ -221,6 +254,38 @@ final class VoiceOverTests: XCTestCase {
 
     func testPrawdziwePrzypomnienieWracaZInnejKarty() throws {
         try sprawdzPrzypomnienie(zamknijAplikacje: false)
+    }
+
+    func testPosluchajPrzyCytacie() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(pl)", "-AppleLocale", "pl_PL", "-silnikEleven", "NO"]
+        let vo = XCUIDevice.shared.voiceOverService
+        let original = vo.isEnabled
+        if original { try vo.disable() }
+        defer {
+            if original && !vo.isEnabled { try? vo.enable() }
+            if !original && vo.isEnabled { try? vo.disable() }
+        }
+        app.launch()
+        app.tabBars.buttons["Losuj cytat"].tap()
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        try vo.enable()
+        app.scrollViews.buttons["Losuj cytat"].coordinate(withNormalizedOffset: center).tap()
+        XCTAssertTrue(try vo.currentSpeech().utterance.contains("Losuj cytat"))
+        app.coordinate(withNormalizedOffset: center).doubleTap()
+        XCTAssertTrue(app.buttons["Posłuchaj"].waitForExistence(timeout: 35))
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (try? vo.currentSpeech().utterance.contains("Posłuchaj")) == true
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: 5), .completed)
+        let action = try vo.currentSpeech().utterance
+        XCTAssertTrue(action.localizedCaseInsensitiveContains("przycisk"), action)
+        let text = try XCTUnwrap(app.textViews["tekstWyniku"].value as? String)
+        let first = try vo.moveForward().utterance
+        XCTAssertTrue(first.localizedCaseInsensitiveContains(String(text.prefix(8))), String(first.prefix(100)))
+        XCTAssertFalse(app.buttons["Wstrzymaj czytanie"].exists)
+        print("Cytat: \(action); \(first.prefix(70))")
     }
 
     private func sprawdzPrzypomnienie(zamknijAplikacje: Bool) throws {
@@ -309,25 +374,41 @@ final class VoiceOverTests: XCTestCase {
         let heading = app.staticTexts["dataPrzypomnienia"]
         XCTAssertTrue(heading.waitForExistence(timeout: 40), app.debugDescription)
         let expected = heading.label
+        let initial = XCTAttachment(screenshot: app.screenshot())
+        initial.name = "Przypomnienie — wejście"
+        initial.lifetime = .keepAlways
+        add(initial)
         if zamknijAplikacje {
-            XCTAssertTrue(app.buttons["Słuchaj"].exists)
+            XCTAssertTrue(app.buttons["Posłuchaj"].exists)
             XCTAssertFalse(app.buttons["Wstrzymaj czytanie"].exists)
             return
         }
-        let focused = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            (try? vo.currentSpeech().utterance.localizedCaseInsensitiveContains(expected)) == true
-        }, object: nil)
-        let outcome = XCTWaiter.wait(for: [focused], timeout: 7)
+        // Po zmianie aplikacji currentSpeech bywa samą nazwą programu, mimo daty
+        // w panelu mowy. Sprawdzamy punkt startu gestami w obie strony bez dotyku.
         let actual = try vo.currentSpeech().utterance
-        XCTAssertEqual(outcome, .completed, actual)
+        print("Zaraz po otwarciu: \(actual.prefix(85))")
         let spoken = try vo.moveForward().utterance
-        XCTAssertTrue(spoken.contains("Słuchaj"), spoken)
-        print("Po przypomnieniu: " + actual + "; następny gest: " + spoken)
+        XCTAssertTrue(spoken.contains("Posłuchaj") && spoken.localizedCaseInsensitiveContains("przycisk"), spoken)
+        let dateSpeech = try vo.moveBackward().utterance
+        XCTAssertTrue(dateSpeech.localizedCaseInsensitiveContains(expected), dateSpeech)
+        XCTAssertTrue(dateSpeech.localizedCaseInsensitiveContains("nagłówek"), dateSpeech)
+        XCTAssertTrue(try vo.moveForward().utterance.contains("Posłuchaj"))
+        let content = try XCTUnwrap(app.textViews["tekstWyniku"].value as? String)
+        let first = try vo.moveForward().utterance
+        XCTAssertTrue(first.localizedCaseInsensitiveContains(String(content.prefix(10))), String(first.prefix(100)))
+        print("Po przypomnieniu: \(dateSpeech); \(spoken); \(first.prefix(80))")
         XCTAssertFalse(app.buttons["Wstrzymaj czytanie"].exists)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = "Liturgia po przypomnieniu"
         shot.lifetime = .keepAlways
         add(shot)
+        XCTAssertTrue(try vo.moveBackward().utterance.contains("Posłuchaj"))
+        app.coordinate(withNormalizedOffset: center).doubleTap()
+        XCTAssertTrue(app.buttons["Wstrzymaj czytanie"].waitForExistence(timeout: 8))
+        try vo.disable()
+        app.buttons["Zatrzymaj czytanie"].tap()
+        XCTAssertTrue(app.buttons["Posłuchaj"].exists)
+        XCTAssertFalse(app.buttons["Wyłącznik czasowy"].exists)
     }
 
     func testJudaszDwieAkcjeIPowrot() throws {
@@ -365,16 +446,16 @@ final class VoiceOverTests: XCTestCase {
             let text = app.textViews["tekstWyniku"]
             XCTAssertTrue(text.waitForExistence(timeout: 35), app.debugDescription)
             XCTAssertTrue((text.value as? String)?.contains("Mateusza — rozdział \(chapter)") == true)
-            XCTAssertTrue(app.buttons[action == "czytaj" ? "Czytaj na głos" : "Wstrzymaj czytanie"].waitForExistence(timeout: 6))
             if action == "czytaj" {
+                try checkTextFocus(app, vo)
                 let save = app.navigationBars.buttons["Zapisz do pliku tekstowego"]
                 save.coordinate(withNormalizedOffset: center).tap()
                 let label = try vo.currentSpeech().utterance
                 XCTAssertTrue(label.contains("Zapisz do pliku tekstowego") && label.localizedCaseInsensitiveContains("przycisk"), label)
+            } else {
+                XCTAssertTrue(app.buttons["Wstrzymaj czytanie"].waitForExistence(timeout: 6))
             }
-            let back = app.navigationBars.buttons.firstMatch
-            back.coordinate(withNormalizedOffset: center).tap()
-            app.coordinate(withNormalizedOffset: center).doubleTap()
+            returnFromReader(app)
             XCTAssertTrue(button.waitForExistence(timeout: 10))
             let restored = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 (try? vo.currentSpeech().utterance.contains("wynik \(index)")) == true
@@ -615,7 +696,7 @@ final class VoiceOverTests: XCTestCase {
         let text = app.textViews["tekstWyniku"]
         XCTAssertTrue(text.waitForExistence(timeout: 6))
         XCTAssertTrue((text.value as? String)?.contains("Amen.") == true)
-        XCTAssertTrue(app.buttons["Czytaj na głos"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Posłuchaj"].waitForExistence(timeout: 12))
         XCTAssertFalse(app.alerts.firstMatch.exists)
         app.tabBars.buttons["Ustawienia"].tap()
         XCTAssertFalse(resume.exists)
@@ -759,7 +840,8 @@ final class VoiceOverTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 60))
         let value = try XCTUnwrap(field.value as? String)
         for mass in ["MSZA W NOCY", "MSZA O ŚWICIE", "MSZA W DZIEŃ"] { XCTAssertTrue(value.contains(mass), mass) }
-        var utterance = try voice.moveForward().utterance
+        try checkTextFocus(app, voice)
+        var utterance = try voice.currentSpeech().utterance
         if utterance.contains("25 grudnia") && !utterance.localizedCaseInsensitiveContains("MSZA W NOCY") {
             utterance = try voice.moveForward().utterance
         }
@@ -832,9 +914,11 @@ final class VoiceOverTests: XCTestCase {
             if tab == "Liturgia" {
                 app.sliders["Część liturgii"].adjust(toNormalizedSliderPosition: 0.6)
             }
-            app.buttons["Czytaj"].tap()
-            let action = tab == "Liturgia" ? "Czytaj na głos" : "Wznów czytanie"
-            XCTAssertTrue(app.buttons[action].waitForExistence(timeout: 40))
+            try voice.enable()
+            app.buttons["Czytaj"].coordinate(withNormalizedOffset: center).tap()
+            app.coordinate(withNormalizedOffset: center).doubleTap()
+            try checkTextFocus(app, voice)
+            try voice.disable()
             XCTAssertFalse(pause.exists)
             if tab == "Liturgia" {
                 let psalm = try XCTUnwrap(app.textViews["tekstWyniku"].value as? String)
@@ -844,7 +928,7 @@ final class VoiceOverTests: XCTestCase {
             listen.tap()
             XCTAssertTrue(pause.waitForExistence(timeout: 7))
             app.buttons["Zatrzymaj czytanie"].tap()
-            XCTAssertTrue(app.buttons["Czytaj na głos"].exists)
+            XCTAssertTrue(app.buttons["Posłuchaj"].exists)
             app.navigationBars.buttons.firstMatch.tap()
         }
     }
@@ -890,7 +974,7 @@ final class VoiceOverTests: XCTestCase {
     func testGestyDatyICzytanieZPowrotem() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(pl)", "-AppleLocale", "pl_PL"]
+        app.launchArguments = ["-AppleLanguages", "(pl)", "-AppleLocale", "pl_PL", "-silnikEleven", "NO"]
         app.launch()
         let voice = XCUIDevice.shared.voiceOverService
         let initiallyEnabled = voice.isEnabled
@@ -913,13 +997,10 @@ final class VoiceOverTests: XCTestCase {
         }
         app.buttons["Czytaj"].coordinate(withNormalizedOffset: center).tap()
         app.coordinate(withNormalizedOffset: center).doubleTap()
-        XCTAssertTrue(app.textViews["tekstWyniku"].waitForExistence(timeout: 30))
-        let result = try voice.currentSpeech().utterance
-        print("Fokus po pobraniu: \(result.prefix(120))")
-        XCTAssertTrue(result.contains("Czytaj na głos"), String(result.prefix(120)))
-        let text = try voice.moveForward().utterance
-        XCTAssertTrue(text.localizedCaseInsensitiveContains("czytanie") || text.contains("20"), String(text.prefix(120)))
-        app.buttons["Czytaj na głos"].coordinate(withNormalizedOffset: center).tap()
+        try checkTextFocus(app, voice)
+        returnFromReader(app)
+        XCTAssertTrue(app.buttons["Posłuchaj"].waitForExistence(timeout: 5))
+        app.buttons["Posłuchaj"].coordinate(withNormalizedOffset: center).tap()
         app.coordinate(withNormalizedOffset: center).doubleTap()
         let pause = app.buttons["Wstrzymaj czytanie"]
         XCTAssertTrue(pause.waitForExistence(timeout: 8))
@@ -927,9 +1008,7 @@ final class VoiceOverTests: XCTestCase {
         XCTAssertTrue(try voice.currentSpeech().utterance.contains("Wstrzymaj czytanie"))
         XCTAssertTrue(try voice.moveForward().utterance.contains("Czytaj od początku"))
         XCTAssertTrue(pause.exists)
-        let back = app.navigationBars.buttons.firstMatch
-        back.coordinate(withNormalizedOffset: center).tap()
-        app.coordinate(withNormalizedOffset: center).doubleTap()
+        returnFromReader(app)
         XCTAssertTrue(app.pickerWheels.firstMatch.waitForExistence(timeout: 5))
     }
 

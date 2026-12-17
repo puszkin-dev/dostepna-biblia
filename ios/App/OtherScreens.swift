@@ -167,7 +167,7 @@ final class QuoteScreen: FormScreen {
             self?.refresh()
         }
         draw = button("Losuj cytat") { [weak self] in self?.load() }
-        reopen = button("Otwórz wylosowany cytat") { [weak self] in self?.openReading() }
+        reopen = button("Otwórz wylosowany cytat") { [weak self] in self?.openReading(.onDemand) }
         save = button("Zapisz do pliku tekstowego") { [weak self] in
             if let self, let reading { export(reading) }
         }
@@ -190,7 +190,7 @@ final class QuoteScreen: FormScreen {
     private func load() {
         perform("Losowanie cytatu…") { [self] in
             let value = try await service.quote(BibleService.categories[index])
-            display(value)
+            display(value, action: .offerListening)
         }
     }
 }
@@ -248,7 +248,7 @@ final class SearchScreen: FormScreen, UITextFieldDelegate {
         reopen.isHidden = reading == nil
     }
     func textFieldShouldReturn(_ textField: UITextField) -> Bool { firstPage(); return false }
-    override func openReading(listen: Bool = false) {
+    override func openReading(_ mode: TextScreen.Mode = .text) {
         guard let page, !page.items.isEmpty else { return }
         let list = SearchResultsScreen()
         list.title = "Wyniki dla: „\(phrase)” — strona \(number)"

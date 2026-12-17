@@ -178,30 +178,37 @@ final class InterfaceTests: XCTestCase {
         }
     }
 
+    private func checkSilentReading() {
+        for name in ["Czytaj na głos", "Posłuchaj", "Wznów czytanie", "Wstrzymaj czytanie",
+                     "Czytaj od początku", "Zatrzymaj czytanie", "Wyłącznik czasowy"] {
+            XCTAssertFalse(app.buttons[name].exists, name)
+        }
+        XCTAssertTrue(app.navigationBars.buttons["Zapisz do pliku tekstowego"].exists)
+    }
+
     private func checkPlayback() {
-        app.buttons["Czytaj na głos"].tap()
         let pause = app.buttons["Wstrzymaj czytanie"]
         XCTAssertTrue(pause.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["Wyłącznik czasowy"].exists)
         pause.tap()
         app.buttons["Wznów czytanie"].tap()
         app.buttons["Czytaj od początku"].tap()
         app.buttons["Zatrzymaj czytanie"].tap()
-        XCTAssertTrue(app.buttons["Czytaj na głos"].exists)
+        XCTAssertTrue(app.buttons["Posłuchaj"].exists)
     }
 
     func testMowaPsalmu() throws {
         let part = app.sliders["Część liturgii"]
         part.adjust(toNormalizedSliderPosition: 0.6)
         XCTAssertEqual(part.value as? String, "Psalm")
-        app.buttons["Czytaj"].tap()
+        app.buttons["Posłuchaj"].tap()
         _ = try result()
         checkPlayback()
     }
 
     func testCzytanieWTleIPowrotDoKarty() throws {
-        app.buttons["Czytaj"].tap()
+        app.buttons["Posłuchaj"].tap()
         _ = try result()
-        app.buttons["Czytaj na głos"].tap()
         let pause = app.buttons["Wstrzymaj czytanie"]
         XCTAssertTrue(pause.waitForExistence(timeout: 8))
         XCUIDevice.shared.press(.home)
@@ -217,13 +224,12 @@ final class InterfaceTests: XCTestCase {
         selectTab("Liturgia")
         XCTAssertTrue(app.buttons["Wznów czytanie"].exists)
         app.buttons["Zatrzymaj czytanie"].tap()
-        XCTAssertTrue(app.buttons["Czytaj na głos"].exists)
+        XCTAssertTrue(app.buttons["Posłuchaj"].exists)
     }
 
     func testPauzaZCentrumSterowania() throws {
-        app.buttons["Czytaj"].tap()
+        app.buttons["Posłuchaj"].tap()
         _ = try result()
-        app.buttons["Czytaj na głos"].tap()
         XCTAssertTrue(app.buttons["Wstrzymaj czytanie"].waitForExistence(timeout: 8))
         defer { app.terminate() }
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.002))
@@ -265,9 +271,8 @@ final class InterfaceTests: XCTestCase {
         #if targetEnvironment(simulator)
         throw XCTSkip("Próbę arbitrażu dwóch procesów audio wykonujemy na fizycznym iPhonie.")
         #else
-        app.buttons["Czytaj"].tap()
+        app.buttons["Posłuchaj"].tap()
         _ = try result()
-        app.buttons["Czytaj na głos"].tap()
         XCTAssertTrue(app.buttons["Wstrzymaj czytanie"].waitForExistence(timeout: 8))
         // Osobny proces testujący staje się drugim odtwarzaczem. Nie wykonuje połączenia telefonicznego.
         let runner = XCUIApplication(bundleIdentifier: try XCTUnwrap(Bundle.main.bundleIdentifier))
@@ -357,7 +362,7 @@ final class InterfaceTests: XCTestCase {
         app.buttons["Czytaj"].tap()
         let field = try result()
         XCTAssertTrue((field.value as? String ?? "").contains("Źródło: TwojaBiblia.pl"))
-        checkPlayback()
+        checkSilentReading()
         app.navigationBars.buttons["Zapisz do pliku tekstowego"].tap()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "DOCSaveButton").firstMatch.waitForExistence(timeout: 5)
             || app.buttons["Zachowaj"].exists || app.buttons["Zapisz"].exists || app.buttons["Save"].exists, app.debugDescription)
@@ -375,6 +380,11 @@ final class InterfaceTests: XCTestCase {
         read.tap()
         let field = try result()
         XCTAssertTrue((field.value as? String ?? "").contains("Księga Rodzaju — rozdział 50"))
+        checkSilentReading()
+        XCTAssertTrue(app.buttons["Przejdź do wersetu"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Posłuchaj"].tap()
+        _ = try result()
         checkPlayback()
     }
 
@@ -382,6 +392,18 @@ final class InterfaceTests: XCTestCase {
         selectTab("Losuj cytat")
         app.scrollViews.buttons["Losuj cytat"].tap()
         _ = try result()
+        let listen = app.buttons["Posłuchaj"]
+        XCTAssertTrue(listen.isHittable)
+        XCTAssertFalse(app.buttons["Wyłącznik czasowy"].exists)
+        capture("Cytat — bez automatycznego startu")
+        listen.tap()
+        XCTAssertTrue(app.buttons["Wstrzymaj czytanie"].waitForExistence(timeout: 5))
+        app.buttons["Zatrzymaj czytanie"].tap()
+        XCTAssertTrue(listen.exists)
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Otwórz wylosowany cytat"].tap()
+        XCTAssertTrue(listen.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Wstrzymaj czytanie"].exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Losuj ponownie"].exists)
         app.buttons["Powrót"].tap()

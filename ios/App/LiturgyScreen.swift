@@ -111,8 +111,7 @@ final class LiturgyScreen: FormScreen {
             var value = try await service.reminderReading(for: today)
             value.origin = .liturgy(today, .all)
             guard visible else { return }
-            let reader = TextScreen(reading: value)
-            reader.reminderDate = today
+            let reader = TextScreen(reading: value, mode: .reminder(today))
             reader.onSave = { [weak self] in self?.export(value) }
             navigationController?.pushViewController(reader, animated: !UIAccessibility.isReduceMotionEnabled)
         }
@@ -180,8 +179,7 @@ final class LiturgyScreen: FormScreen {
             refresh()
         case nil:
             // Starsza sesja Eleven Labs nie przechowywała ustawień formularza.
-            let reader = TextScreen(reading: value)
-            reader.resumeOnOpen = true
+            let reader = TextScreen(reading: value, mode: .listen)
             reader.onSave = { [weak self] in self?.export(value) }
             navigationController?.pushViewController(reader, animated: !UIAccessibility.isReduceMotionEnabled)
         }

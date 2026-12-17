@@ -91,9 +91,8 @@ final class SettingsScreen: FormScreen {
         continueBook = button("Wznów ostatnie czytanie Eleven Labs") { [weak self] in
             guard let self, let book = bookmarkForResume(), !book.local else { return }
             let saved = book.original
-            let reader = TextScreen(reading: saved)
+            let reader = TextScreen(reading: saved, mode: .listen)
             reader.onSave = { [weak self] in self?.export(saved) }
-            reader.resumeOnOpen = true
             navigationController?.pushViewController(reader, animated: !UIAccessibility.isReduceMotionEnabled)
         }
         continueBook.accessibilityIdentifier = "wznowOstatniaSesje"

@@ -77,7 +77,7 @@ Pomysł Grzegorza dla urządzeń mobilnych. Sprawdzony Windows: 2f450d8, bez now
 |---|---|---|
 | Codziennie o wybranej porze | Ustawienia → Przypomnienie o liturgii; zgoda dopiero po włączeniu, lokalna godzina i minuta. Jeden wpis w systemie również po zmianie godziny. | Testy harmonogramu na iPhonie: północ, ostatnia minuta, niepoprawne wartości, zastąpienie i anulowanie. Odmowa i działająca karta Liturgia na symulatorze SE. |
 | Otwarcie czytań | Pełna liturgia dla lokalnej daty otwarcia. Ostatni zapis musi być kompletny i z tej samej daty. W razie braku pobranie z normalnego źródła lub przycisk ponowienia. | Testy braku zapisu, innej daty, fragmentu i uszkodzonych danych; odbiór powiadomienia z VoiceOver w raporcie R-036. |
-| Obsługa bez wzroku i przy dużych literach | Regulacje „Godzina” i „Minuta”; przy dużym tekście osobne suwaki i przełącznik pod etykietą. W czytniku nagłówek z datą przed przyciskiem „Słuchaj”. | Zrzuty urządzenia i małego symulatora, audyt kontrastu, wielkości i obcinania tekstu. |
+| Obsługa bez wzroku i przy dużych literach | Regulacje „Godzina” i „Minuta”; przy dużym tekście osobne suwaki i przełącznik pod etykietą. W czytniku nagłówek z datą przed przyciskiem „Posłuchaj”. | Zrzuty urządzenia i małego symulatora, audyt kontrastu, wielkości i obcinania tekstu. |
 
 ## Windows 1.1.6 → iOS (17 grudnia 2026)
 
@@ -92,3 +92,13 @@ Sprawdzono siedem commitów od `2f450d8` do `439fe2c8985cd2abb38c4a8db41ca16f1e0
 | 65f139e — jeden lokalny zapis i odtworzenie wyboru | Wdrożone. „Wznów ostatnie czytanie” z tytułem w Liturgii. Głos iPhone’a: pozycja słowa lub początek części do 180 znaków; Eleven Labs: część i pozycja nagrania. Po restarcie użytkownik decyduje o starcie. Zatrzymanie lub koniec usuwa zapis. | iPhone: ponowne uruchomienie przy Liście Judy i psalmie z 29 listopada, właściwe karty i regulacje. Zapis pozycji słowa, naturalny koniec i zgodność starszych danych. Silniki Windows nie są instalowane w iOS. |
 | 439fe2c — wydanie oraz dokumentacja | Odpowiedniki opisane w Instrukcja.md i Co-testowac.txt. Po przeniesieniu funkcji ustalono osobno numer iOS 1.1 (6). Archiwizacja nie zmienia licznika. | Szczegóły testów i ograniczenia: [raport](../docs/task-memory/windows-116-01a21e18-12a1-7263-8438-22872efcb118/FINAL_REPORT.md). |
 | Księgi bez oddzielnego wstępu w spisie, rozdziały pod wspólnym adresem | Wspólne wstępy z Ezd, 1 Sm, 1 Krl i 1 Krn. Osobne rozdziały w 2 Sm 15–16, Jr 42–43 i Rdz 49–50. Rozpoznawanie numerów w Lm 1 i Rdz 50, także w tekście lektora. Strona spisu służy też do odczytu pierwszego rozdziału bieżącej księgi. | iPhone: wszystkie rozdziały i wstępy Ne, 2 Krl i 2 Krn z serwisu, regulacje VoiceOver i próby wznowienia na danych kontrolnych. SE: 73/73 spisy i pierwsze rozdziały z pobranych stron. [Raport](../docs/task-memory/minuty-ksiegi-01a21e18-12a1-7263-8438-22872efcb118/FINAL_REPORT.md). |
+
+## Wybór sposobu lektury — iOS 1.1 (7)
+
+W odpowiedzi na uwagi z testów iOS rozdzielono czytanie i słuchanie. Podgląd Windows `439fe2c` nie zmienił się. Szczegóły i ograniczenia: [raport](../docs/task-memory/czytaj-posluchaj-01a21e18-12a1-7263-8438-22872efcb118/FINAL_REPORT.md).
+
+| Wejście | Działanie na iPhonie | Sprawdzenie |
+|---|---|---|
+| „Czytaj” w Liturgii i Biblii, „Czytaj cały rozdział” przy trafieniu | Treść bez paska lektora, również po przerwanym odsłuchu. Zapis, zmiana rozmiaru i spis wersetów bez zmian. | VoiceOver na iPhonie: data, Rdz 50 oraz Mt 10 bez dodatkowego gestu. Powrót do właściwego wyniku. |
+| „Posłuchaj”, „Posłuchaj całego rozdziału”, powrót do zapisu | Odtwarzanie, pauza, wznowienie, od początku, stop i wyłącznik. Gdy czas upłynie podczas pobierania, start pozostaje ręczny. | Próby iPhone: psalm, księga, Mt 26, powrót po zmianie karty. Wygaśnięcie w trakcie pobierania na danych kontrolnych. |
+| Przypomnienie, losowy cytat i ponowne otwarcie cytatu | Bez automatycznej mowy. „Posłuchaj” bezpośrednio przed treścią. Przypomnienie poprzedzone datą. | testPosluchajPrzyCytacie, testLosowanieIPowrot, testPrawdziwePrzypomnienieWracaZInnejKarty. |

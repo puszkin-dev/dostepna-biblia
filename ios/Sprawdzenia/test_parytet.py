@@ -76,12 +76,28 @@ def test_wylacznik_z_polem_obok_jednego_suwaka() -> None:
     assert "let countdown = UISwitch()" in code
 
 
-def test_minuty_i_rozdzialy_na_ios() -> None:
+def test_czytanie_bez_powtornego_wyboru_na_ios() -> None:
+    """Rozróżnia przyciski formularza, cichy tekst i odsłuch na żądanie."""
+    app = ROOT / "ios/App"
+    for path in ("LiturgyScreen.swift", "OtherScreens.swift"):
+        source = (app / path).read_text("utf-8")
+        assert source.index('button("Czytaj")') < source.index('button("Posłuchaj")')
+    reader = (app / "FormScreen.swift").read_text("utf-8")
+    assert '"Czytaj na głos"' not in reader
+    assert "case .text: focus = textView" in reader
+    assert "case .reminder: focus = dateHeading" in reader
+
+
+def test_czytnik_minuty_i_rozdzialy_na_ios() -> None:
     """Ćwiczy kod iOS bez internetu, z wartościami granicznymi i uszkodzonymi danymi."""
     destination = os.environ.get("BIBLIA_TEST_DESTINATION")
     if sys.platform != "darwin" or not destination:
         pytest.skip("Potrzebny Mac i BIBLIA_TEST_DESTINATION.")
     cases = (
+        "ReadingsTests/testTekstBezOdtwarzaczaICytatNaZadanie",
+        "ReadingsTests/testWczorajszePrzypomnienieZInnejKartyOtwieraDzisiaj",
+        "ReadingsTests/testUplywCzasuWTrakciePobierania",
+        "ReadingsTests/testSpoznioneSluchaniePoZmianieKartyLubWyboru",
         "SpeechTests/testWpisaneMinutyIRuchSuwaka",
         "SpeechTests/testCzasWlasnyIAnulowanie",
         "ReadingsTests/testListaOdJedynkiCalyTekstIPowrot",
