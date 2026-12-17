@@ -22,7 +22,7 @@ Nie przełączaj systemowej blokady orientacji na iPhonie właściciela w celu w
 
 ## Wersjonowanie iOS
 
-Wersja widoczna dla użytkownika zawsze wynosi dokładnie `1.0`. Wszystkie targety iOS dziedziczą tę samą wersję i licznik z `ios/Build.xcconfig`. Dopiero jawne uruchomienie `./podbij_build.sh` na żądanie właściciela zwiększa wspólny numer. Archive nie zmienia licznika. Nie wysyłaj kompilacji do Apple bez polecenia właściciela.
+Bieżąca wersja iOS to `1.1`, z początkowym numerem kompilacji `6`. Zmieniaj wersję tylko na wyraźne polecenie właściciela. Wszystkie targety iOS dziedziczą tę samą wersję i licznik z `ios/Build.xcconfig`. Dopiero jawne uruchomienie `./podbij_build.sh` na żądanie właściciela zwiększa wspólny numer. Archive nie zmienia licznika. Nie wysyłaj kompilacji do Apple bez polecenia właściciela.
 
 ## Wersjonowanie wydań Windows
 

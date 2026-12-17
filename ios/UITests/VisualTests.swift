@@ -298,7 +298,10 @@ final class VisualTests: XCTestCase {
         let designer = app.staticTexts["Projektant wersji iOS: Mieczysław Bąk"]
         XCTAssertTrue(designer.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Pomysłodawca i autor wersji Windows: Grzegorz Przystupa"].exists)
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Wersja 1.0, kompilacja ")).firstMatch.exists)
+        let bundle = Bundle(for: VisualTests.self)
+        let version = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+        let build = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+        XCTAssertTrue(app.staticTexts["Wersja \(version), kompilacja \(build)"].exists)
         reveal(designer)
         capture("15-autorzy")
         try app.performAccessibilityAudit(for: [.contrast, .dynamicType, .textClipped])

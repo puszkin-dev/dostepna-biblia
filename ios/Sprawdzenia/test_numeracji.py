@@ -20,7 +20,9 @@ def projekt(tmp_path: Path) -> Path:
     if os.name != "posix" or not Path("/usr/bin/python3").is_file():
         pytest.skip("Próba skryptu dla Xcode wymaga środowiska POSIX z Pythonem.")
     (tmp_path / "ios").mkdir()
-    (tmp_path / "ios/Build.xcconfig").write_text("CURRENT_PROJECT_VERSION = 9\n")
+    (tmp_path / "ios/Build.xcconfig").write_text(
+        "MARKETING_VERSION = 1.1\nCURRENT_PROJECT_VERSION = 9\n", encoding="utf-8"
+    )
     return Path(shutil.copy2(ROOT / "podbij_build.sh", tmp_path))
 
 
@@ -39,6 +41,20 @@ def test_odczyt_i_podbicie(projekt: Path) -> None:
         assert wynik.stdout.strip() == str(numer)
 
 
+@pytest.mark.parametrize("wersja", ["1.1", "1.1.1", "2.0"])
+def test_podbicie_zachowuje_wersje(projekt: Path, wersja: str) -> None:
+    """Pierwsze wywołanie zmienia 6 na 7, nie dotyka numeru wersji."""
+    licznik = projekt.parent / "ios/Build.xcconfig"
+    poczatek = f"MARKETING_VERSION = {wersja}\nCURRENT_PROJECT_VERSION = "
+    licznik.write_text(poczatek + "6\n", encoding="utf-8")
+    assert _wykonaj(projekt, "--obecny").stdout.strip() == "6"
+    assert licznik.read_text(encoding="utf-8") == poczatek + "6\n"
+    wynik = _wykonaj(projekt)
+    assert wynik.returncode == 0, wynik.stderr
+    assert wynik.stdout.strip() == "7"
+    assert licznik.read_text(encoding="utf-8") == poczatek + "7\n"
+
+
 def test_niezalezne_rezerwacje(projekt: Path) -> None:
     """Osobne procesy nie dostają tego samego numeru nawet przy równoległym starcie."""
     with ThreadPoolExecutor(max_workers=6) as pula:
@@ -51,12 +67,24 @@ def test_niezalezne_rezerwacje(projekt: Path) -> None:
 def test_uszkodzony_licznik(projekt: Path, wartosc: str) -> None:
     """Uszkodzony plik pozostaje nietknięty i nie tworzy pozornie dobrego numeru."""
     licznik = projekt.parent / "ios/Build.xcconfig"
-    tekst = f"CURRENT_PROJECT_VERSION = {wartosc}\n"
+    tekst = f"MARKETING_VERSION = 1.1\nCURRENT_PROJECT_VERSION = {wartosc}\n"
     licznik.write_text(tekst)
     wynik = _wykonaj(projekt)
     assert wynik.returncode != 0 and not wynik.stdout
     assert "Niepoprawny licznik" in wynik.stderr
     assert licznik.read_text() == tekst
+
+
+@pytest.mark.parametrize("wersja", ["", "1..1", "1.1beta", "1.1\nMARKETING_VERSION = 2.0"])
+def test_bledna_wersja_nie_zmienia_pliku(projekt: Path, wersja: str) -> None:
+    """Przy złej lub powtórzonej wersji skrypt nie zapisuje pliku."""
+    licznik = projekt.parent / "ios/Build.xcconfig"
+    tekst = f"MARKETING_VERSION = {wersja}\nCURRENT_PROJECT_VERSION = 6\n"
+    licznik.write_text(tekst, encoding="utf-8")
+    wynik = _wykonaj(projekt)
+    assert wynik.returncode != 0 and not wynik.stdout
+    assert "Niepoprawny licznik" in wynik.stderr
+    assert licznik.read_text(encoding="utf-8") == tekst
 
 
 def test_obca_opcja_nie_rezerwuje(projekt: Path) -> None:
@@ -67,8 +95,10 @@ def test_obca_opcja_nie_rezerwuje(projekt: Path) -> None:
 
 def test_wersja_i_eksport() -> None:
     """Stała wersja i brak przenumerowania podczas eksportu to umowa projektu."""
-    konfiguracja = (ROOT / "ios/project.yml").read_text(encoding="utf-8")
-    assert 'MARKETING_VERSION: "1.0"' in konfiguracja
+    wersja, numer = (ROOT / "ios/Build.xcconfig").read_text(encoding="utf-8").splitlines()
+    assert wersja == "MARKETING_VERSION = 1.1"
+    assert numer.startswith("CURRENT_PROJECT_VERSION = ")
+    assert int(numer.split(" = ")[1]) >= 6
     opcje = plistlib.loads((ROOT / "ios/ExportOptions.plist").read_bytes())
     assert opcje["manageAppVersionAndBuildNumber"] is False
 
@@ -79,8 +109,11 @@ def test_xcode_tylko_odczytuje_numer() -> None:
         konfiguracja = (ROOT / "ios" / nazwa).read_text(encoding="utf-8")
         assert "podbij_build.sh" not in konfiguracja
         assert "Build.xcconfig" in konfiguracja
+        assert "CURRENT_PROJECT_VERSION" not in konfiguracja
+        assert "MARKETING_VERSION" not in konfiguracja
     for nazwa in ("Info.plist", "InfoTests.plist"):
         info = plistlib.loads((ROOT / "ios" / nazwa).read_bytes())
+        assert info["CFBundleShortVersionString"] == "$(MARKETING_VERSION)"
         assert info["CFBundleVersion"] == "$(CURRENT_PROJECT_VERSION)"
 
 

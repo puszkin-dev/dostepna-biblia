@@ -81,7 +81,7 @@ Pomysł Grzegorza dla urządzeń mobilnych. Sprawdzony Windows: 2f450d8, bez now
 
 ## Windows 1.1.6 → iOS (17 grudnia 2026)
 
-Sprawdzono siedem commitów od `2f450d8` do `439fe2c8985cd2abb38c4a8db41ca16f1e057771` (DostepnaBiblia.cs i Dokumentacja.txt). Nowsze zachowanie zastępuje odpowiednie wiersze historyczne wyżej. Wersja iOS pozostaje 1.0; nie kopiujemy numeru wydania ani nagłówka sieciowego Windows.
+Sprawdzono siedem commitów od `2f450d8` do `439fe2c8985cd2abb38c4a8db41ca16f1e057771` (DostepnaBiblia.cs i Dokumentacja.txt). Nowsze zachowanie zastępuje odpowiednie wiersze historyczne wyżej. Dla tego wydania iOS właściciel wybrał wersję 1.1 z pierwszą kompilacją 6. Nie kopiujemy nagłówka sieciowego Windows.
 
 | Zmiana Windows | Odpowiednik iOS i stan | Wynik |
 |---|---|---|
@@ -90,4 +90,4 @@ Sprawdzono siedem commitów od `2f450d8` do `439fe2c8985cd2abb38c4a8db41ca16f1e0
 | 7f732ea — wyłącznik wspólny dla obu kart | Wdrożone. Także w czytniku. Sześć czasów, własna liczba minut regulacją lub cyframi. Natywny przełącznik „Odliczanie”, „Ustaw od nowa”, „Zamknij”. Nazwa przycisku podaje koniec odliczania. | iPhone: VO 20 → 21 min, rola i stan przełącznika, zmiana, rezygnacja ze zmiany i wyłączenie. Audyt formularza i zrzuty; symulator SE: jasny, ciemny, najwyższy rozmiar i zwiększony kontrast. |
 | 24b0774, 65f139e — pauza zamiast zatrzymania, również w przygotowaniu | Wdrożone. Czas biegnie niezależnie od pauzy i tekstu. Po upływie nie uruchamiamy spóźnionego odtwarzania. | Dwie rzeczywiste minuty odliczane w osobnych próbach, a także kontrolowane wygaśnięcie podczas pauzy, pobierania i przygotowania mowy. Odtwarzacz sprawdzony z wcześniejszą próbką Eleven Labs bez żądania syntezy. |
 | 65f139e — jeden lokalny zapis i odtworzenie wyboru | Wdrożone. „Wznów ostatnie czytanie” z tytułem w Liturgii. Głos iPhone’a: pozycja słowa lub początek części do 180 znaków; Eleven Labs: część i pozycja nagrania. Po restarcie użytkownik decyduje o starcie. Zatrzymanie lub koniec usuwa zapis. | iPhone: ponowne uruchomienie przy Liście Judy i psalmie z 29 listopada, właściwe karty i regulacje. Zapis pozycji słowa, naturalny koniec i zgodność starszych danych. Silniki Windows nie są instalowane w iOS. |
-| 439fe2c — wydanie oraz dokumentacja | Odpowiedniki opisane w Instrukcja.md i Co-testowac.txt. Nie zmieniano wersji iOS ani konfiguracji publikacji. | Szczegóły testów i ograniczenia: [raport](../docs/task-memory/windows-116-01a21e18-12a1-7263-8438-22872efcb118/FINAL_REPORT.md). |
+| 439fe2c — wydanie oraz dokumentacja | Odpowiedniki opisane w Instrukcja.md i Co-testowac.txt. Po przeniesieniu funkcji ustalono osobno numer iOS 1.1 (6). Archiwizacja nie zmienia licznika. | Szczegóły testów i ograniczenia: [raport](../docs/task-memory/windows-116-01a21e18-12a1-7263-8438-22872efcb118/FINAL_REPORT.md). |
