@@ -1,0 +1,9 @@
+# Dziennik wydania
+
+19.12.2026 — Podgląd origin/main 439fe2c bez zmian. Poprzedni etap zakończony. Na Macu 8 w Build.xcconfig, bez zmian kodu. API zwróciło 1.1 (8), przetworzoną, ważną do dystrybucji. Brak wersji sklepowej 1.1.
+
+19.12.2026 — Licznik na Macu podniesiony przez właściciela 17.12 o 19:14, po 47e648e. Apple: kompilacja 8 od 19:17. Uzgodniono licznik w b96b587. Przez API utworzono kartę, uzupełniono polski tekst, poprawiono dawną instrukcję odczytu i przypięto kompilację. Pierwszy test zrzutów zatrzymał się na etykiecie próbki, a w kadrze był baner — serię wykluczono. Dodano oczekiwanie na zniknięcie powiadomień, zrzut okna aplikacji i test z lokalnym silnikiem. Po drugim teście skorygowano ruch automatu kończący się na 49. rozdziale. Sklep11TelefonC i Sklep11Max zaliczone. Obejrzano po siedem czystych zrzutów, sprawdzono wymiary, brak alfa i brak prywatnych danych.
+
+19.12.2026 — Zainstalowano na iPhonie podpisaną lokalną kompilację Release 1.1 (8) po testach, potwierdzono proces. Na Macu 27/27 pytest. Przesłano do Apple dwie serie zrzutów; dopiero po przyjęciu pierwszych czterech w każdym rozmiarze i porównaniu kopii z archiwum usunięto odziedziczone obrazy ze szkicu, nie z publicznej wersji. Potwierdzono stan COMPLETE i sumy wszystkich 14 obrazów. Sprawdzono kontakt, cenę, oba kraje, etykiety, opis i notatki. Jedna wersja dodana do zgłoszenia.
+
+19.12.2026 — Przed wysłaniem zweryfikowano jedyny element zgłoszenia, zgodność 14 zdjęć i „Co nowego” oraz właściwy build. Apple: WAITING_FOR_REVIEW od 16:41:37 czasu polskiego, automatycznie po akceptacji. Po próbie przywrócono aplikację Release, usunięto odrzucone obrazy pierwszej serii i potwierdzono działanie uwierzytelnienia Transportera. Przygotowano do uzgodnienia z repozytorium wyłącznie sprawdzone obrazy, pola publiczne, test i dokumentację.

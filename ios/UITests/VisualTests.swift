@@ -354,25 +354,53 @@ final class VisualTests: XCTestCase {
     }
 
     func testAktualneEkranyPublikacji() throws {
-        capture("01-liturgia")
+        // Nie pokazujemy na karcie sklepu głosów ani danych prywatnego konta.
+        app.terminate()
+        app.launchArguments += ["-silnikEleven", "NO"]
+        app.launch()
+        func screen(_ name: String) {
+            let banner = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+                .descendants(matching: .any)["NotificationShortLookView"]
+            if banner.exists {
+                let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: banner)
+                XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 20), .completed)
+            }
+            let image = XCTAttachment(screenshot: app.screenshot())
+            image.name = name
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        XCTAssertTrue(app.buttons["Posłuchaj"].waitForExistence(timeout: 10))
+        screen("01-liturgia")
+        app.buttons["wylacznik"].tap()
+        XCTAssertTrue(app.sliders["Wstrzymaj odtwarzanie po"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["Wpisz własną liczbę minut"].exists)
+        screen("07-wylacznik")
+        app.buttons["Zamknij"].tap()
         app.tabBars.buttons["Czytaj Biblię"].tap()
         let chapters = app.sliders["Wybierz rozdział"]
         expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: chapters)
         waitForExpectations(timeout: 35)
         chapters.adjust(toNormalizedSliderPosition: 1)
+        // Na fizycznym iPhonie pierwszy ruch automatu czasem kończy się o krok za wcześnie.
+        if chapters.value as? String == "Rozdział 49" {
+            chapters.adjust(toNormalizedSliderPosition: 1)
+        }
         XCTAssertEqual(chapters.value as? String, "Rozdział 50")
-        capture("02-wybor-ksiegi")
+        screen("02-wybor-ksiegi")
         app.buttons["Czytaj"].tap()
         XCTAssertTrue(app.textViews["tekstWyniku"].waitForExistence(timeout: 35))
-        capture("03-czytanie")
+        XCTAssertFalse(app.buttons["Czytaj na głos"].exists)
+        screen("03-czytanie")
         app.buttons["Przejdź do wersetu"].tap()
         XCTAssertTrue(app.tables.cells.firstMatch.waitForExistence(timeout: 5))
-        capture("04-wersety")
+        screen("04-wersety")
         app.tabBars.buttons["Ustawienia"].tap()
-        XCTAssertTrue(app.buttons["Odsłuchaj próbkę"].exists)
-        capture("05-ustawienia")
+        XCTAssertTrue(app.buttons["Odsłuchaj próbkę"].waitForExistence(timeout: 5))
+        screen("05-ustawienia")
         app.tabBars.buttons["Losuj cytat"].tap()
-        capture("06-losowanie")
+        XCTAssertTrue(app.scrollViews.buttons["Losuj cytat"].waitForExistence(timeout: 5))
+        screen("06-losowanie")
     }
 }
 

@@ -1,5 +1,13 @@
 # dostępna biblia — polskie materiały do App Store Connect
 
+## Wersja 1.1 (8) — 19.12.2026
+
+[Opis, promocja i „Co nowego”](1.1/Metadane-pl.json). [Ciemne ekrany z iPhone’a 17 Pro](1.1/iphone-6_3) mają 1206 × 2622, a [jasne z symulatora iPhone’a 17 Pro Max](1.1/iphone-6_9) mają 1320 × 2868. Oba zestawy są w oryginalnym rozmiarze, bez przezroczystości. Kolejność na karcie: liturgia, wybór księgi, tekst, wersety, wyłącznik czasowy, ustawienia, losowanie. Na serwerze nazwy mają przedrostek „11-”.
+
+Test `VisualTests/testAktualneEkranyPublikacji` pobiera obraz aplikacji, nie całego ekranu systemowego. Przed wysyłką należy obejrzeć każdy kadr i wykluczyć powiadomienia oraz prywatne dane. Do sklepu służą wyłącznie zatwierdzone pliki PNG, nie katalogi wynikowe Xcode. [Raport wydania](../docs/task-memory/wydanie-ios-11-01a21e18-12a1-7263-8438-22872efcb118/FINAL_REPORT.md).
+
+## Archiwum wersji 1.0
+
 **Nazwa:** dostępna biblia  
 **Podtytuł:** Biblia i liturgia z VoiceOver  
 **Kategoria główna:** Reference (religia, wyszukiwanie tekstów i cytatów)
